@@ -1,4 +1,4 @@
--- ДОГМА 12 • AutoBoard 12.1 / Standard chess • local chess search | optional Roblox image-name lookup
+-- ДОГМА 12 • AutoBoard 12.2 / Standard chess • local chess search | optional Roblox image-name lookup
 -- In-game: standalone Lua + quantized residual net.
 -- Optional local adapter: lua DOGMA12-AutoBoard.lua --bridge "/path/to/shared-folder"
 -- Standard POSIX Lua, Stockfish on PATH: lua DOGMA12-AutoBoard.lua --ultra 135 "startpos"
@@ -2675,7 +2675,10 @@ local function fen(t)
  return b
 end
 local function clean(t)
- return (t:gsub("<.->",""):gsub("0%-0","O-O"):gsub("O%-O%-0","O-O-O"):gsub("[+#!?]",""):gsub("–","-"):gsub("×","x"))
+ return (t:gsub("<.->",""):gsub(" "," "):gsub(" "," "):gsub("​",""):gsub("️","")
+  :gsub("♘","N"):gsub("♞","N"):gsub("♗","B"):gsub("♝","B")
+  :gsub("♖","R"):gsub("♜","R"):gsub("♕","Q"):gsub("♛","Q")
+  :gsub("♔","K"):gsub("♚","K"):gsub("♙",""):gsub("♟",""):gsub("0%-0","O-O"):gsub("O%-O%-0","O-O-O"):gsub("[+#!?]",""):gsub("–","-"):gsub("×","x"))
 end
 local function notation(b,t)
  t=clean(t)
@@ -3251,7 +3254,7 @@ local function journal(labels)
  end
  return out
 end
-local function recover(labels,yieldFn)
+local function recover(labels,yieldFn,memo)
  for _,o in ipairs(labels) do
   local t=o.raw or o.t
   if t:find("/",1,true) then
@@ -3289,12 +3292,20 @@ local function recover(labels,yieldFn)
  end
  if #a==0 then return end
  local b=start()
+ local states={}
+ local shared=memo and memo.words
  for j,t in ipairs(a) do
-  local m=notation(b,t)
-  if not m then return end
-  b=play(b,m)
-  if yieldFn and j%10==0 then yieldFn() end
+  if shared and shared[j]==t then b=memo.states[j]
+  else
+   shared=nil
+   local m=notation(b,t)
+   if not m then return end
+   b=play(b,m)
+   if yieldFn and j%10==0 then yieldFn() end
+  end
+  states[j]=b
  end
+ if memo then memo.words=a;memo.states=states end
  return b,"Журнал"
 end
 -- Rebuild tendencies only from an unbroken log that ends on the observed board.
@@ -3933,7 +3944,7 @@ local function plan(board,speed,ctx,tick,progress)
   if score then volatility=volatility*.55+.45*math.min(240,A(score-v)) end
   choice,score,depth,last=m,v,d,now
   pv=principal(board,m,d,ctx)
-  progress(d)
+  progress(d,choice,score)
   if A(v)>99000 then return finish(m,scoreText(v),v,pv) end
   if speed==1 and first and (board.ply or 0)<6 and d>=(speed==2 and 2 or 1) then
    if now==opening or speed==3 and alternatives[k] and alternatives[k][now] then return finish(m,"Книга",v,pv) end
@@ -4425,9 +4436,9 @@ do
   local n,s=parts(o.Name)
   if not p and side and o:IsA("TextLabel") then p=short[o.Text:lower()] end
   if not p and side and not o.Name:match("^[a-hA-H][1-8]$") then n=n or short[o.Name:lower()] end
-  return {p=p or n,c=side or c or s,explicit=raw~=nil}
+  return {p=p or n,c=side or c or s,explicit=raw~=nil,name=o.Name}
  end
- function Vision.identity(o,root,cache)
+ function Vision.identity(o,root,cache,sensor)
   local node=o
   local p,c
   for j=1,5 do
@@ -4435,7 +4446,21 @@ do
    local tag=node.Name:lower()
    if j>1 and (tag:find("board",1,true) or tag=="grid") then break end
    local meta=cache[node]
-   if not meta then meta=inspect(node);cache[node]=meta end
+   if not meta then
+    if sensor and sensor.static[node] and sensor.static[node].name==node.Name then
+     meta=sensor.static[node]
+    else
+     meta=inspect(node)
+     if sensor and node.AttributeChanged and not node:IsA("TextLabel") then
+      local item=node
+      if not sensor.events[item] then
+       sensor.events[item]=item.AttributeChanged:Connect(function() sensor.static[item]=nil end)
+      end
+      sensor.static[item]=meta
+     end
+    end
+    cache[node]=meta
+   end
    p=p or meta.p;c=c or meta.c
    if p and c then return p*c,p,c end
    node=node.Parent
@@ -4825,6 +4850,70 @@ do
   g.map=map
   return b,n1+n2,orient
  end
+ -- The phone layout exposes a legal move list to the left of a labelled
+ -- board. Use the record for state, and the rulers only for drawing.
+ -- Unknown artwork is not a reason to interrupt a verified game.
+ function Vision.direct(labels,rects,list,record,forced,old)
+  if not record or (record.ply or 0)<1 or not Vision.valid(record) then return end
+  if labels.turn and labels.turn~=record.s then return end
+  local side=forced or labels.orientation
+  local frame
+  local candidates=rulers(labels,side)
+  if #candidates==0 then
+   -- Corner labels may be clipped by the phone's safe area. Only accept
+   -- a frame if the remaining files AND ranks agree with its geometry.
+   for _,h in ipairs(rects or {}) do
+    if h.d>=12 and (h.priority or 0)>=8 then
+     for k=1,-1,-2 do
+      if not side or side==k then candidates[#candidates+1]={s=k,x=h.x,y=h.y,d=h.d} end
+     end
+    end
+   end
+  end
+  for _,q in ipairs(candidates) do
+   local files,ranks={},{}
+   for _,o in ipairs(labels) do
+    if o.t:match("^[a-h]$") then
+     local f=o.t:byte()-97;if q.s<0 then f=7-f end
+     if A((o.x-q.x)/q.d-f)<.65 and A((o.y-q.y)/q.d-7)<.68 then files[f]=true end
+    elseif o.t:match("^[1-8]$") then
+     local r=q.s==1 and 8-tonumber(o.t) or tonumber(o.t)-1
+     if A((o.y-q.y)/q.d-r)<.65 and A((o.x-q.x)/q.d)<.68 then ranks[r]=true end
+    end
+   end
+   local nf,nr=0,0
+   for _ in pairs(files) do nf=nf+1 end
+   for _ in pairs(ranks) do nr=nr+1 end
+   if nf>=5 and nr>=5 then frame=q;break end
+  end
+  if not frame then return end
+  for _,h in ipairs(rects or {}) do
+   if A(frame.d-h.d)<.025*frame.d and A(frame.x-h.x)<.17*frame.d and A(frame.y-h.y)<.17*frame.d then
+    frame.x,frame.y,frame.d=h.x,h.y,h.d;break
+   end
+  end
+  local map=old and old.map or {}
+  -- A real piece on a contradictory square means that the board and
+  -- list have not settled. Do not mask an actual move with a stale log.
+  for _,o in ipairs(list) do
+   local p=o.p or map[o.key]
+   if p and o.w>frame.d*.32 and o.w<frame.d*1.35 then
+    local x,y=(o.x-frame.x)/frame.d,(o.y-frame.y)/frame.d
+    local u,v=F(x+.5),F(y+.5)
+    if u>=0 and u<=7 and v>=0 and v<=7 and A(x-u)<.24 and A(y-v)<.24 and record[cell(u,v,frame.s)]~=p then return end
+   end
+  end
+  frame.direct=true;frame.source="Журнал";frame.player=labels.player or frame.s
+  frame.reference=record;frame.map=map
+  if not old then
+   local items=sample(frame,list,{},record)
+   if items and #items>=2 then
+    if not bind(frame,items,record,{}) then pattern(frame,items,record,nil,true) end
+    Vision.track(frame,record,items)
+   end
+  end
+  return frame
+ end
  local function chooseView(labels,forced)
   if forced then return forced end
   for _,x in ipairs(labels) do
@@ -5025,7 +5114,7 @@ do
    g.textOnly=true;g.both=not view;g.map=known or {}
    return g,pos,source
   end
-  return nil,nil,#grids==0 and "Не вижу сетку" or most==0 and "Нет видимых фигур" or ("Клеток: "..most.." · сверяю")
+  return nil,nil,#grids==0 and "Поиск доски" or most==0 and "Жду фигуры" or "Жду позицию"
  end
 end
 local find=Vision.find
@@ -5087,12 +5176,196 @@ do
   {"g1f3g8f6",{"d2d4", "d7d5", "c2c4"},29,14},
   {"d2d4g8f6g1f3",{"d7d5", "c2c4", "e7e6"},-25,14},
   {"e2e4e7e5f1c4",{"g8f6", "b1c3", "f8c5"},1,14},
+  {"e2e4e7e5g1f3b8c6f1b5",{"a7a6", "b5a4", "g8f6"},-35,14},
+  {"e2e4e7e5g1f3b8c6f1c4",{"g8f6", "d2d3", "f8c5"},-29,14},
+  {"e2e4c7c5g1f3d7d6d2d4",{"c5d4", "d1d4", "b8c6"},-6,14},
+  {"e2e4c7c5g1f3d7d6d2d4c5d4",{"f3d4", "g8f6", "b1c3"},43,14},
+  {"e2e4c7c5g1f3d7d6d2d4c5d4f3d4",{"g8f6", "b1c3", "a7a6"},-42,14},
+  {"e2e4e7e5g1f3b8c6f1b5a7a6",{"b5a4", "g8f6", "e1g1"},36,14},
+  {"e2e4c7c5g1f3d7d6d2d4c5d4f3d4g8f6",{"b1c3", "b8c6", "c1g5"},47,14},
+  {"e2e4c7c5g1f3d7d6d2d4c5d4f3d4g8f6b1c3",{"a7a6", "c1g5", "b8d7"},-39,14},
+  {"e2e4e7e5g1f3b8c6f1b5a7a6b5a4",{"g8f6", "e1g1", "f8e7"},-32,14},
+  {"e2e4e7e5g1f3b8c6f1b5a7a6b5a4g8f6",{"d2d3", "d7d6", "c2c3"},29,14},
+  {"e2e4e7e5g1f3b8c6f1c4f8c5",{"e1g1", "d7d6", "c2c3"},29,14},
+  {"e2e4e7e5g1f3b8c6f1c4f8c5c2c3",{"g8f6", "d2d3", "d7d6"},-24,14},
+  {"e2e4e7e5g1f3b8c6f1c4f8c5c2c3g8f6",{"d2d4", "e5d4", "c3d4"},16,14},
+  {"e2e4e7e5g1f3b8c6f1c4g8f6",{"b1c3", "f8c5", "d2d3"},27,14},
+  {"d2d4g8f6c2c4g7g6b1c3",{"d7d5", "g1f3", "f8g7"},-32,14},
+  {"e2e4e7e5g1f3b8c6f1b5a7a6b5a4g8f6e1g1",{"f8e7", "d2d3", "b7b5"},-44,14},
+  {"d2d4d7d5c2c4e7e6b1c3",{"g8f6", "c1g5", "f8e7"},-29,14},
+  {"d2d4d7d5c2c4e7e6b1c3g8f6",{"c1g5", "f8e7", "e2e3"},30,14},
+  {"d2d4g8f6c2c4g7g6b1c3f8g7",{"e2e4", "d7d6", "f1e2"},48,14},
+  {"e2e4c7c6d2d4d7d5e4d5",{"c6d5", "g1f3", "g8f6"},-29,14},
+  {"e2e4c7c6d2d4d7d5e4d5c6d5",{"c2c4", "g8f6", "b1c3"},23,14},
+  {"e2e4e7e5g1f3b8c6f1c4f8c5c2c3g8f6d2d3",{"d7d6", "a2a4", "a7a5"},-18,14},
+  {"e2e4c7c5g1f3b8c6d2d4",{"c5d4", "f3d4", "e7e5"},-35,14},
+  {"e2e4c7c5g1f3b8c6d2d4c5d4",{"f3d4", "e7e5", "d4b5"},38,14},
+  {"e2e4c7c5g1f3b8c6d2d4c5d4f3d4",{"g7g6", "c1e3", "f8g7"},-35,14},
+  {"e2e4c7c5g1f3e7e6d2d4",{"c5d4", "f3d4", "g8f6"},-32,14},
+  {"e2e4c7c5g1f3e7e6d2d4c5d4",{"f3d4", "a7a6", "f1d3"},58,14},
+  {"e2e4c7c5g1f3e7e6d2d4c5d4f3d4",{"g8f6", "b1c3", "b8c6"},-37,14},
+  {"e2e4c7c6d2d4d7d5e4e5",{"c8f5", "g2g4", "f5d7"},-33,14},
+  {"e2e4e7e5g1f3b8c6d2d4",{"e5d4", "f3d4", "g8f6"},-27,14},
+  {"e2e4e7e6d2d4d7d5b1c3",{"g8f6", "c1g5", "d5e4"},-51,14},
+  {"e2e4c7c6d2d4d7d5e4e5c8f5",{"g1f3", "e7e6", "f1e2"},37,14},
+  {"d2d4g8f6c2c4g7g6b1c3f8g7e2e4",{"e8g8", "f1e2", "d7d6"},-44,14},
+  {"d2d4g8f6c2c4g7g6b1c3f8g7e2e4d7d6",{"g1f3", "e8g8", "h2h3"},49,14},
+  {"d2d4g8f6c2c4e7e6b1c3",{"d7d5", "c1g5", "f8e7"},-30,14},
+  {"d2d4g8f6c2c4e7e6b1c3f8b4",{"e2e3", "c7c5", "f1d3"},23,14},
+  {"e2e4e7e5g1f3b8c6b1c3",{"g8f6", "d2d4", "e5d4"},-25,14},
+  {"e2e4e7e5g1f3b8c6f1c4g8f6d2d3",{"f8c5", "b1c3", "e8g8"},-22,14},
+  {"e2e4e7e5g1f3b8c6f1c4g8f6d2d3f8c5",{"c2c3", "d7d6", "e1g1"},12,14},
+  {"e2e4e7e5g1f3b8c6f1c4g8f6d2d3f8c5e1g1",{"d7d6", "a2a4", "a7a6"},-16,14},
+  {"e2e4e7e5g1f3g8f6f3e5",{"d7d6", "e5f3", "f6e4"},-40,14},
+  {"e2e4e7e5g1f3b8c6d2d4e5d4",{"f3d4", "g8f6", "d4c6"},40,14},
+  {"e2e4e7e5g1f3b8c6f1b5g8f6",{"d2d3", "d7d6", "c2c3"},22,14},
+  {"e2e4e7e6d2d4d7d5e4e5",{"c7c5", "c2c3", "d8b6"},-30,14},
+  {"e2e4e7e6d2d4d7d5e4e5c7c5",{"c2c3", "d8b6", "g1f3"},42,14},
+  {"e2e4g8f6",{"e4e5", "f6d5", "d2d4"},54,14},
+  {"d2d4g8f6c2c4g7g6b1c3f8g7e2e4d7d6g1f3",{"e8g8", "c1e3", "e7e5"},-48,14},
+  {"d2d4g8f6c2c4c7c5d4d5",{"d7d6", "b1c3", "g7g6"},-88,14},
+  {"d2d4f7f5",{"c1g5", "g7g6", "e2e3"},50,14},
+  {"d2d4f7f5g2g3",{"g8f6", "c2c4", "e7e6"},-57,14},
+  {"c2c4e7e5b1c3g8f6",{"g1f3", "b8c6", "a2a3"},0,14},
+  {"g1f3d7d5g2g3g8f6",{"d2d4", "g7g6", "c2c4"},21,14},
+  {"g1f3d7d5g2g3g8f6f1g2",{"c7c5", "e1g1", "b8c6"},-29,14},
+  {"e2e4e7e5g1f3b8c6b1c3g8f6",{"f1b5", "f8b4", "e1g1"},17,14},
+  {"e2e4c7c5g1f3b8c6f1b5",{"e7e6", "b5c6", "b7c6"},-38,14},
+  {"e2e4c7c5g1f3b8c6f1b5g7g6",{"e1g1", "f8g7", "d2d3"},24,14},
+  {"e2e4c7c5b1c3b8c6",{"g1f3", "e7e5", "f1c4"},38,14},
+  {"e2e4c7c5b1c3b8c6g2g3",{"g7g6", "g1f3", "f8g7"},12,14},
+  {"e2e4c7c5b1c3b8c6g2g3g7g6",{"g1f3", "f8g7", "f1g2"},-8,14},
+  {"e2e4b8c6",{"d2d4", "d7d5", "e4e5"},46,14},
+  {"d2d4g8f6g1f3g7g6",{"c2c4", "f8g7", "b1c3"},23,14},
+  {"d2d4g8f6g1f3g7g6c1f4",{"f8g7", "b1d2", "c7c5"},-13,14},
+  {"e2e4e7e5g1f3g8f6f3e5d7d6",{"e5f3", "f6e4", "d2d4"},42,14},
+  {"e2e4e7e5g1f3g8f6f3e5d7d6e5f3",{"f6e4", "d2d4", "d6d5"},-39,14},
+  {"e2e4e7e5g1f3g8f6f3e5d7d6e5f3f6e4",{"d2d4", "d6d5", "f1d3"},53,14},
+  {"e2e4e7e5g1f3g8f6f3e5d7d6e5f3f6e4d2d4",{"d6d5", "f1d3", "f8d6"},-43,14},
+  {"e2e4e7e5g1f3b8c6d2d4e5d4f3d4",{"g8f6", "d4c6", "b7c6"},-36,14},
+  {"e2e4c7c5g1f3b8c6d2d4c5d4f3d4g8f6",{"b1c3", "d7d6", "c1g5"},49,14},
+  {"e2e4c7c5g1f3b8c6d2d4c5d4f3d4g8f6b1c3",{"e7e5", "d4b5", "d7d6"},-39,14},
+  {"e2e4c7c5g1f3e7e6d2d4c5d4f3d4b8c6",{"b1c3", "d7d6", "c1e3"},58,14},
+  {"e2e4e7e6d2d4d7d5e4e5c7c5c2c3",{"b8c6", "g1f3", "c8d7"},-34,14},
+  {"e2e4e7e6d2d4d7d5e4d5",{"e6d5", "f1d3", "f8d6"},-15,14},
+  {"e2e4e7e6d2d4d7d5e4d5e6d5",{"g1f3", "g8f6", "f1d3"},23,14},
+  {"e2e4d7d6d2d4",{"e7e5", "c2c3", "f8e7"},-48,14},
+  {"e2e4g8f6e4e5",{"f6d5", "g1f3", "d7d6"},-63,14},
+  {"e2e4g8f6e4e5f6d5",{"g1f3", "d7d6", "c2c4"},60,14},
+  {"d2d4d7d5c2c4e7e6b1c3g8f6c1g5",{"f8e7", "e2e3", "e8g8"},-30,14},
+  {"d2d4d7d5c2c4e7e6b1c3g8f6c1g5f8e7",{"e2e3", "e8g8", "g1f3"},24,14},
+  {"d2d4d7d5c2c4e7e6b1c3g8f6c1g5f8e7e2e3",{"h7h6", "g5h4", "e8g8"},-27,14},
+  {"d2d4d7d5c2c4c7c6g1f3",{"g8f6", "b1c3", "d5c4"},-32,14},
+  {"d2d4d7d5c2c4c7c6g1f3g8f6",{"b1c3", "d5c4", "a2a4"},36,14},
+  {"d2d4d7d5c2c4c7c6g1f3g8f6b1c3",{"d5c4", "a2a4", "c8f5"},-24,14},
+  {"d2d4d7d5c2c4d5c4",{"e2e4", "e7e5", "g1f3"},36,14},
+  {"d2d4d7d5c1f4",{"c7c5", "d4c5", "e7e6"},-13,14},
+  {"d2d4g8f6c2c4c7c5d4d5e7e6",{"b1c3", "g7g6", "e2e4"},77,14},
+  {"d2d4g8f6c2c4c7c5d4d5e7e6b1c3",{"d7d6", "e2e4", "g7g6"},-87,14},
+  {"d2d4g8f6c2c4c7c5d4d5e7e6b1c3e6d5",{"c4d5", "d7d6", "e2e4"},91,14},
+  {"d2d4g8f6c2c4c7c5d4d5e7e6b1c3e6d5c4d5",{"d7d6", "g1f3", "g7g6"},-83,14},
+  {"d2d4f7f5g2g3g8f6",{"c2c4", "e7e6", "g1f3"},49,14},
+  {"e2e4e7e5g1f3b8c6f1c4f8c5c2c3g8f6d2d4",{"e5d4", "c3d4", "c5b4"},-20,14},
+  {"e2e4e7e5d2d4",{"e5d4", "g1f3", "f8b4"},-19,14},
+  {"e2e4c7c5b1c3b8c6g2g3g7g6f1g2",{"d7d6", "d2d3", "f8g7"},15,14},
+  {"e2e4c7c5d2d4",{"c5d4", "g1f3", "e7e5"},-23,14},
+  {"e2e4d7d5e4d5d8d5b1c3d5d6",{"g1f3", "g8f6", "d2d4"},96,14},
+  {"d2d4g8f6g1f3g7g6c1f4f8g7",{"c2c3", "e8g8", "e2e3"},11,14},
+  {"d2d4g8f6c2c4e7e6g1f3",{"d7d5", "b1c3", "c7c5"},-20,14},
+  {"d2d4d7d6",{"e2e4", "g8f6", "b1c3"},48,14},
+  {"g2g3d7d5",{"g1f3", "g8f6", "f1g2"},16,14},
+  {"b2b3d7d5",{"g1f3", "g8f6", "c1b2"},10,14},
+  {"e2e4e7e5g1f3b8c6f1b5a7a6b5a4g8f6b1c3",{"f8c5", "d2d3", "c5a7"},-23,14},
+  {"g1f3g8f6g2g3",{"d7d5", "f1g2", "c7c5"},-25,14},
+  {"e2e4e7e5b1c3g8f6",{"g1f3", "b8c6", "d2d4"},25,14},
+  {"e2e4c7c5g1f3e7e6d2d4c5d4f3d4b8c6b1c3",{"g8f6", "d4b5", "f8b4"},-58,14},
+  {"e2e4c7c5c2c3",{"e7e6", "d2d4", "d7d5"},-40,14},
+  {"e2e4e7e6d2d4d7d5b1c3f8b4",{"e4e5", "c7c5", "a2a3"},63,14},
+  {"e2e4e7e6d2d4d7d5b1c3f8b4e4e5",{"c7c5", "d1g4", "e8f8"},-74,14},
+  {"e2e4e7e6d2d4d7d5b1c3f8b4e4e5c7c5",{"a2a3", "b4c3", "b2c3"},53,14},
+  {"e2e4e7e6d2d4d7d5b1c3f8b4e4e5c7c5a2a3",{"b4c3", "b2c3", "d8c7"},-63,14},
+  {"e2e4e7e6d2d4d7d5e4e5c7c5c2c3b8c6",{"g1f3", "g8e7", "b1a3"},36,14},
+  {"e2e4e7e6d2d4d7d5e4d5e6d5f1d3",{"g8f6", "g1f3", "f8d6"},-17,14},
+  {"e2e4c7c6d2d4d7d5b1c3",{"d5e4", "c3e4", "g8f6"},-22,14},
+  {"e2e4c7c6d2d4d7d5b1c3d5e4",{"c3e4", "g8f6", "e4f6"},26,14},
+  {"e2e4c7c6d2d4d7d5b1c3d5e4c3e4",{"g8f6", "e4f6", "e7f6"},-16,14},
+  {"e2e4c7c6d2d4d7d5b1c3d5e4c3e4c8f5",{"e4g3", "f5g6", "g1e2"},30,14},
+  {"e2e4c7c6d2d4d7d5b1c3d5e4c3e4c8f5e4g3",{"f5g6", "g1h3", "e7e6"},-28,14},
+  {"e2e4d7d6d2d4g8f6",{"b1c3", "e7e5", "g1f3"},40,14},
+  {"e2e4d7d6d2d4g8f6b1c3",{"e7e5", "g1f3", "b8c6"},-58,14},
+  {"e2e4d7d6d2d4g8f6b1c3g7g6",{"c1e3", "c7c6", "f1d3"},73,14},
+  {"e2e4g8f6e4e5f6d5d2d4",{"d7d6", "c2c4", "d5b6"},-65,14},
+  {"d2d4d7d5c2c4d5c4g1f3",{"a7a6", "e2e3", "g8f6"},-26,14},
+  {"d2d4d7d5c2c4d5c4g1f3g8f6",{"e2e3", "c8e6", "b1d2"},41,14},
+  {"d2d4d7d5c2c4d5c4g1f3g8f6e2e3",{"a7a6", "f1c4", "e7e6"},-52,14},
+  {"d2d4d7d5c2c4d5c4g1f3g8f6e2e3e7e6",{"f1c4", "c7c5", "e1g1"},31,14},
+  {"d2d4d7d5c2c4d5c4g1f3g8f6e2e3e7e6f1c4",{"c7c5", "e1g1", "a7a6"},-34,14},
+  {"d2d4d7d5c1f4g8f6",{"e2e3", "e7e6", "g1f3"},16,14},
+  {"d2d4d7d5c1f4g8f6e2e3",{"e7e6", "g1f3", "f8d6"},-20,14},
+  {"d2d4d7d5c1f4g8f6e2e3c7c5",{"b1c3", "a7a6", "g1f3"},11,14},
+  {"d2d4d7d5c1f4g8f6e2e3c7c5c2c3",{"b8c6", "b1d2", "c8f5"},-10,14},
+  {"d2d4d7d5c1f4g8f6e2e3c7c5c2c3b8c6",{"g1f3", "d8b6", "d1c2"},10,14},
+  {"d2d4g8f6c2c4e7e6b1c3f8b4e2e3",{"c7c5", "g1f3", "e8g8"},-17,14},
+  {"d2d4g8f6c2c4e7e6b1c3f8b4e2e3e8g8",{"c1d2", "d7d5", "a2a3"},18,14},
+  {"d2d4f7f5g2g3g8f6f1g2",{"e7e6", "c2c4", "f8e7"},-48,14},
+  {"d2d4f7f5g2g3g8f6f1g2g7g6",{"c2c4", "f8g7", "b1c3"},64,14},
+  {"d2d4f7f5g2g3g8f6f1g2g7g6g1f3",{"f8g7", "c2c4", "a7a5"},-61,14},
+  {"d2d4f7f5g2g3g8f6f1g2g7g6g1f3f8g7",{"c2c4", "e8g8", "e1g1"},57,14},
+  {"c2c4e7e5b1c3g8f6g1f3",{"b8c6", "g2g3", "d7d5"},-5,14},
+  {"c2c4e7e5b1c3g8f6g1f3b8c6",{"e2e4", "f8b4", "d2d3"},6,14},
+  {"c2c4e7e5b1c3g8f6g1f3b8c6g2g3",{"d7d5", "c4d5", "f6d5"},-13,14},
+  {"c2c4e7e5b1c3g8f6g1f3b8c6g2g3d7d5",{"c4d5", "f6d5", "f1g2"},22,14},
+  {"c2c4e7e5b1c3g8f6g1f3b8c6g2g3d7d5c4d5",{"f6d5", "f1g2", "d5f6"},-24,14},
+  {"c2c4c7c5g1f3",{"g7g6", "b1c3", "f8g7"},-19,14},
+  {"f2f4",{"d7d5", "e2e3", "c7c5"},23,14},
+  {"e2e4e7e5g1f3b8c6f1c4g8f6f3g5",{"d7d5", "e4d5", "c6a5"},-22,14},
+  {"e2e4e7e5g1f3b8c6f1c4g8f6f3g5d7d5",{"e4d5", "c6a5", "c4b5"},55,14},
+  {"e2e4e7e5g1f3b8c6f1c4g8f6f3g5d7d5e4d5",{"c6a5", "c4b5", "c8d7"},-26,14},
+  {"e2e4e7e5g1f3b8c6b1c3g8f6f1b5",{"f8b4", "e1g1", "e8g8"},-15,14},
+  {"e2e4e7e5g1f3b8c6b1c3g8f6f1b5f8b4",{"e1g1", "e8g8", "b5c6"},16,14},
+  {"e2e4e7e5g1f3b8c6d2d4e5d4f3d4g8f6",{"d4c6", "b7c6", "f1d3"},28,14},
+  {"e2e4e7e5g1f3b8c6d2d4e5d4f3d4g8f6d4c6",{"b7c6", "b1c3", "f8b4"},-19,14},
+  {"e2e4c7c5b1c3b8c6g2g3g7g6f1g2f8g7",{"g1f3", "e7e6", "e1g1"},-8,14},
+  {"e2e4c7c5g1f3g7g6",{"c2c3", "d7d5", "e4d5"},55,14},
+  {"e2e4c7c6d2d4d7d5e4d5c6d5c2c4",{"g8f6", "b1c3", "e7e6"},-27,14},
+  {"e2e4c7c6d2d4d7d5e4d5c6d5f1d3",{"b8c6", "c2c3", "g8f6"},-36,14},
+  {"e2e4d7d5e4d5d8d5b1c3d5d6d2d4",{"g8f6", "g1f3", "g7g6"},-83,14},
+  {"d2d4d7d5c2c4e7e6b1c3g8f6c4d5",{"e6d5", "c1g5", "c7c6"},-30,14},
+  {"d2d4d7d5c2c4e7e6b1c3g8f6c4d5e6d5",{"c1g5", "c7c6", "e2e3"},29,14},
+  {"d2d4d7d5c2c4e7e6b1c3g8f6c4d5e6d5c1g5",{"c7c6", "e2e3", "c8f5"},-32,14},
+  {"d2d4d7d5c2c4e7e5",{"d4e5", "g8e7", "g1f3"},61,14},
+  {"d2d4d7d5c2c4e7e5d4e5",{"d5c4", "d1d8", "e8d8"},-59,14},
+  {"d2d4d7d5c2c4e7e5d4e5d5d4",{"g1f3", "b8c6", "b1d2"},74,14},
+  {"d2d4g8f6g1f3g7g6c1f4f8g7e2e3",{"d7d6", "h2h3", "c7c5"},-6,14},
+  {"d2d4c7c5",{"d4d5", "d7d6", "c2c4"},47,14},
+  {"d2d4c7c5d4d5",{"d7d6", "g1f3", "g8f6"},-76,14},
+  {"g2g3d7d5f1g2",{"e7e5", "d2d3", "g8f6"},38,14},
+  {"e2e4c7c5g1f3b8c6f1b5g7g6b5c6",{"b7c6", "d2d4", "f8g7"},-23,14},
+  {"e2e4c7c5g1f3b8c6f1b5g7g6b5c6d7c6",{"h2h3", "f8g7", "d2d3"},50,14},
+  {"c2c4c7c5b1c3",{"g7g6", "e2e3", "f8g7"},-16,14},
+  {"b2b3d7d5c1b2",{"e7e6", "g1f3", "g8f6"},10,14},
+  {"e2e4c7c6d2d4d7d5e4e5c8f5b1c3",{"e7e6", "g1f3", "c6c5"},-36,14},
+  {"e2e4e7e5g1f3d7d6",{"d2d4", "e5d4", "f3d4"},47,14},
+  {"e2e4e7e5g1f3b8c6f1b5g8f6e1g1",{"f6e4", "f1e1", "e4d6"},-30,14},
+  {"e2e4e7e5g1f3b8c6f1b5g8f6e1g1f6e4",{"f1e1", "e4d6", "b5a4"},38,14},
+  {"e2e4e7e5g1f3b8c6f1b5g8f6e1g1f6e4d2d4",{"e4d6", "b5c6", "d7c6"},-23,14},
+  {"e2e4e7e5f2f4",{"e5f4", "g1f3", "g7g5"},64,14},
+  {"e2e4e7e6d2d4d7d5e4e5c7c5c2c3b8c6g1f3",{"c8d7", "f1e2", "g8e7"},-34,14},
+  {"e2e4g7g6",{"d2d4", "d7d6", "g1f3"},65,14},
+  {"e2e4g8f6e4e5f6d5d2d4d7d6",{"c2c4", "d5b6", "f2f4"},78,14},
+  {"d2d4g8f6c2c4e7e6b1c3f8b4e2e3e8g8f1d3",{"d7d5", "g1e2", "d5c4"},-24,14},
+  {"c2c4c7c5g1f3b8c6",{"b1c3", "g7g6", "g2g3"},25,14},
+  {"g1f3d7d5g2g3g8f6f1g2e7e6",{"c2c4", "b8c6", "d2d4"},42,14},
  }
+ local positions={[""]=start()}
+ local function build(path)
+  if positions[path] then return positions[path] end
+  local b=play(build(path:sub(1,-5)),{square(path:sub(-4,-3)),square(path:sub(-2))})
+  positions[path]=b
+  return b
+ end
  for _,row in ipairs(records) do
-  local b=start()
-  for word in row[1]:gmatch("....") do
-   b=play(b,{square(word:sub(1,2)),square(word:sub(3))})
-  end
+  local b=build(row[1])
   index[key(b)]={position=b,pv=row[2],cp=row[3],depth=row[4]}
  end
  function Vision.reviewed(b,seen)
@@ -5512,7 +5785,7 @@ local title=text(43,5,125,40,"догма",21)
 title.Font=Enum.Font.GothamBold
 title.TextXAlignment=Enum.TextXAlignment.Left
 title.Active=true
-local version=text(122,8,53,36,"12.1 SF",11,true)
+local version=text(122,8,53,36,"12.2 SF",11,true)
 local useSF=false
 version.TextColor3=dim
 local fold=text(181,8,36,36,"−",22,true)
@@ -5658,7 +5931,9 @@ local function status(t)
  hint.TextSize=t:find("→",1,true) and 31 or #t>22 and 16 or 21
  if compact then title.Text=t end
 end
+local deferredResult
 local function clear(t)
+ deferredResult=nil
  turnButton.Text="Ход"
  resetView()
  id=id+1
@@ -5791,11 +6066,11 @@ local function newGame()
  playerModel=tracker();analysisCache=cache()
  prepared=nil;lastKey=nil;turnObservedAt=nil;trend.Text="Наблюдаю"
 end
-local function think()
+local function think(fresh)
  recheckHint=false
  clear("Расчёт…")
  local token,board,grid,level=id,b,g,speed
- if not Vision.valid(board) or not confirm(grid,board) then status("Сверяю позицию");return end
+ if not Vision.valid(board) or not fresh and not confirm(grid,board) then status("Сверяю позицию");return end
  if board.assumed then
   turnButton.Text="Сменить"
  end
@@ -5932,9 +6207,9 @@ local function think()
  end
  local boardKey=key(board)
  ctx.ready=prepared;prepared=nil
- local function show(m,t)
+ local function show(m,t,early)
   local u=uci(m)
-  status((board.assumed and "? " or "")..u:sub(1,2).." → "..u:sub(3))
+  status((board.assumed and "? " or "")..(early and "≈ " or "")..u:sub(1,2).." → "..u:sub(3))
   if current then
    if current.unscored then desc("SF · оценка не завершена")
    elseif t=="Таблица KPK" or t=="Таблица KQK" or t=="Таблица KRK" then
@@ -5957,7 +6232,14 @@ local function think()
   if not m or not r or not notation(board,uci(m)) then
    clear("Повторная проверка");recheckHint=true;return
   end
-  if confirm and not confirm(grid,board) then clear("Сверяю позицию");return end
+  if not fresh and confirm and not confirm(grid,board) then
+   -- Keep finished analysis through a short redraw. Only the same live
+   -- job may republish it, after the next matching sample.
+   deferredResult=function()
+    if valid() then publish(m,t,r) end
+   end
+   return
+  end
   if lastReport~=r then r.latency=os.clock()-(firstSeen or os.clock()) end
   r.plan=objective(board,r);r.style=label;r.sensor=grid.source or (grid.textOnly and "Текст" or "Доска")
   current=r;lastReport=r
@@ -5975,6 +6257,7 @@ local function think()
   local m,report=Vision.reviewed(board,ctx.seen)
   if m then publish(m,"Книга",report);return end
  end
+ fresh=false
  task.spawn(function()
   local function runSearch()
   local begin=os.clock()
@@ -6019,8 +6302,33 @@ local function think()
    end
    return valid() and now-begin<limit
   end
-  local function progress(d)
+  -- Display one complete search iteration while deeper work continues.
+  -- Validate the position again and reject immediate mate or stalemate.
+  local shown,previousPick=false,nil
+  local function preview(m,d)
+   if shown or not valid() or not m or d<2 or not notation(board,uci(m)) then return end
+   -- An early queen sortie can lose a tempo or run into a forcing reply.
+   -- Wait for deeper confirmation, except when the move is forced.
+   if A(board[m[1]])==5 and #l>1 and d<4 then return end
+   local child=play(board,m)
+   if (ctx.seen[key(child)] or 0)>=2 or forcing(child,1,neverStop) then return end
+   if not moves(child,true,true).any and not hit(child,king(child),-child.s) then return end
+   if confirm(grid,board) and valid() then
+    shown=true
+    show(m,"Уточняю · глубина "..d,true)
+   end
+  end
+  local ready=ctx.ready
+  if ready and ready.k==boardKey and ready.level==level and ready.half==(board.half or 0) and ready.u and ready.d then
+   preview(notation(board,ready.u),ready.d)
+  end
+  local function progress(d,m,v)
    if valid() then
+    if not shown and m and v and v> -99000 then
+     local pick=uci(m)
+     if d>=3 or previousPick==pick then preview(m,d) end
+     previousPick=pick
+    end
     desc("Глубина "..d.."  ·  поиск")
     stats.Text="Узлов "..ctx.nodes.."   ·   Пик "..ctx.peak
    end
@@ -6049,7 +6357,7 @@ end
 version.Activated:Connect(function()
  if type(writefile)~="function" or type(readfile)~="function" then detail.Text="Нет доступа к общей папке";return end
  useSF=not useSF;lastKey=nil
- version.Text=useSF and "SF · Вкл" or "12.1 SF"
+ version.Text=useSF and "SF · Вкл" or "12.2 SF"
  version.TextColor3=useSF and mint or dim
  if useSF then speed=3;theme() end
  if g and b then firstSeen=os.clock();think() end
@@ -6104,6 +6412,12 @@ local function rememberSkin(map)
  end
 end
 local items={}
+local sensor={static={},events={}}
+function sensor.forget(o)
+ sensor.static[o]=nil
+ local e=sensor.events[o]
+ if e then e:Disconnect();sensor.events[o]=nil end
+end
 local function register(o)
  if not o:IsDescendantOf(gui) then
   if o:IsA("ImageLabel") or o:IsA("ImageButton") then items[o]=1
@@ -6112,10 +6426,13 @@ local function register(o)
  end
 end
 local add=pg.DescendantAdded:Connect(register)
-local remove=pg.DescendantRemoving:Connect(function(o) items[o]=nil end)
+local remove=pg.DescendantRemoving:Connect(function(o) items[o]=nil;sensor.forget(o) end)
 for _,o in ipairs(pg:GetDescendants()) do register(o) end
-gui.Destroying:Connect(function() add:Disconnect();remove:Disconnect() end)
-local lastJournal,lastBoard
+gui.Destroying:Connect(function()
+ add:Disconnect();remove:Disconnect()
+ for o in pairs(sensor.events) do sensor.forget(o) end
+end)
+local lastJournal,lastBoard,historyMemo=nil,nil,{}
 local function readJournal(labels)
  local parts={}
  for _,o in ipairs(labels) do
@@ -6127,7 +6444,7 @@ local function readJournal(labels)
  end
  table.sort(parts)
  local stamp=(labels.uci or "").."|"..table.concat(parts,"|")
- if stamp~=lastJournal then lastBoard=recover(labels);lastJournal=stamp end
+ if stamp~=lastJournal then lastBoard=recover(labels,nil,historyMemo);lastJournal=stamp end
  return lastBoard
 end
 -- Only query Roblox's own catalog for public image names. No game position,
@@ -6234,7 +6551,7 @@ local function scan()
    local path=o.Name;local parent=o.Parent
    local named,kindHint,sideHint
    if kind==1 or kind==2 and #o.Text<=3 and o.Name:lower():find("piece",1,true) or kind==3 and (o:IsA("ViewportFrame") or o.Name:lower():find("piece",1,true) or o:GetAttribute("PieceType") or o:GetAttribute("Piece")) then
-    named,kindHint,sideHint=Vision.identity(o,pg,metadata)
+    named,kindHint,sideHint=Vision.identity(o,pg,metadata,sensor)
    end
    if kind==2 then
     for j=1,3 do
@@ -6358,7 +6675,7 @@ end
 
 local function breathe() task.wait() end
 -- Build the book in spare frames. Do not block first acquisition on it.
-task.spawn(function()
+task.delay(.06,function()
  local slice=os.clock()
  learnBook(function()
   if gui.Parent and os.clock()-slice>.003 then task.wait();slice=os.clock() end
@@ -6367,7 +6684,7 @@ end)
 local prev,paused,serial,pending=nil,false,-1,nil
 local needsRefresh,missing,anchor,probeAt=false,nil,nil,0
 local manual=nil
-local function readLive(grid,images,labels)
+local function readLive(grid,images,labels,rects)
  if grid.manual then return manual end
  if grid.textOnly then
   if grid.ruler then
@@ -6380,6 +6697,31 @@ local function readLive(grid,images,labels)
   return readJournal(labels)
  end
  local record=readJournal(labels)
+ -- Some themes use a common atlas for both armies. A highlight remaining
+ -- on the departure square must not stand in for the missing sprite.
+ -- Require a legal transition and a persistent difference. A single
+ -- lost image during a redraw cannot on its own establish a capture.
+ if grid.direct and grid.allowed and record and same(record,grid.reference) then
+  local visible={}
+  for _,o in ipairs(images) do
+   if o.p or grid.allowed[o.key] or grid.map[o.key] then visible[#visible+1]=o end
+  end
+  local actual=Vision.snapshot(grid,visible,labels)
+  if actual and not same(record,actual) and Vision.link(grid.reference,actual) then
+   if not grid.candidate or not same(grid.candidate,actual) then
+    grid.candidate=actual;grid.candidateAt=os.clock()
+   elseif os.clock()-grid.candidateAt>.12 then return actual end
+  else grid.candidate=nil end
+ else grid.candidate=nil end
+ if grid.direct and record and (record.ply or 0)>=(grid.reference.ply or 0) then
+  local frame=Vision.direct(labels,rects,images,record,forced,grid)
+  if frame then
+   if frame.s~=grid.s or A(frame.d-grid.d)>.02*grid.d or A(frame.x-grid.x)>.06*grid.d or A(frame.y-grid.y)>.06*grid.d then
+    grid.moved=true;return
+   end
+   return record
+  end
+ end
  local view=Vision.snapshot(grid,images,labels,record)
  -- A move can arrive in the log before the animation on the board ends.
  -- Never publish the old move during that transition.
@@ -6388,8 +6730,8 @@ local function readLive(grid,images,labels)
  return view
 end
 confirm=function(grid,board)
- local images,labels=scan()
- local pos=readLive(grid,images,labels)
+ local images,labels,rects=scan()
+ local pos=readLive(grid,images,labels,rects)
  local matches=same(board,pos) and (not grid.textOnly or board.s==pos.s)
  if matches and not grid.textOnly and labels.turn and labels.turn~=board.s and not board.assumed then matches=false end
  needsRefresh=not matches
@@ -6416,11 +6758,11 @@ local function commit(grid,pos,one,two)
  g.reference=pos
  if not g.textOnly then anchor={x=g.x,y=g.y,d=g.d,priority=10};manual=nil end
  turnObservedAt=os.clock()
- if not g.textOnly and not pos.limited and not g.guessed then
+ if not g.textOnly and not g.direct and not pos.limited and not g.guessed then
   rememberSkin(g.map)
  end
  paused=false;prev=nil;pending=nil;missing=nil
- fit();think()
+ fit();think(grid.direct)
 end
 -- Explicit recovery controls remain usable with hidden coordinates and
 -- themes whose graphic assets have no semantic names.
@@ -6484,10 +6826,15 @@ local function cycle()
    end
    pos=manual;grid.both=true;grid.player=labels.player or grid.s
   else
-   grid,pos,reason=find(list,labels,forced,b,known,breathe,rects)
+   pos=readJournal(labels)
+   grid=Vision.direct(labels,rects,list,pos,forced)
+   if not grid then grid,pos,reason=find(list,labels,forced,b,known,breathe,rects) end
   end
   if not gui.Parent or serial~=epoch then return end
   if grid and pos then
+   if grid.direct or not manual and not grid.textOnly and not grid.guessed and grid.priority and grid.priority>=11 and not pos.assumed and grid.source~="Расстановка" and (not pos.ply or pos.ply==0) then
+    firstSeen=now;commit(grid,pos);return
+   end
    if pending and pending.view==grid.s and pending.mode==grid.textOnly and key(pending)==key(pos) and same(pending,pos) and pending.assumed==pos.assumed then
     if not b or playerModel.n==0 then
      local rebuilt=replayModel(labels,pos,grid.player or grid.s,breathe)
@@ -6508,7 +6855,8 @@ local function cycle()
   end
   return
  end
- local r=readLive(g,list,labels)
+ local r=readLive(g,list,labels,rects)
+ if g.moved then rejoin();return end
  if g.textOnly and now>=probeAt and (#list>=2 or not g.manual) then
   probeAt=now+.65
   local grid,pos=find(list,labels,forced,b,known,breathe,rects)
@@ -6539,21 +6887,37 @@ local function cycle()
    rejoin();return
   end
   if labels.turn and labels.turn~=b.s and not g.textOnly then
-   if not paused then clear("Сверяю очередь");paused=true end
+   if not paused then clear("Смена хода");paused=true end
    return
   end
-  if paused or needsRefresh or recheckHint then paused=false;needsRefresh=false;think()
+  if deferredResult and not paused then
+   local deliver=deferredResult;deferredResult=nil;needsRefresh=false;deliver()
+  elseif paused or needsRefresh or recheckHint then paused=false;needsRefresh=false;think()
   elseif current and (not g.textOnly or g.ruler) then for _,o in ipairs(marks) do o.Visible=true end end
   return
  end
- if not missing then
-  missing=now;firstSeen=now
-  for _,o in ipairs(marks) do o.Visible=false end
+ local log=not g.manual and readJournal(labels)
+ local changed=log and not same(log,b) and (log.ply or 0)>=(b.ply or 0)
+ local directMove=g.direct and r and log and same(r,log) and not same(b,r)
+ if not missing then missing=now;firstSeen=now end
+ -- Do not erase a good hint on a single missing image, transient tween
+ -- or a short redraw. A new legal position or turn takes precedence.
+ local count=0
+ if r then for _,i in ipairs(S) do if b[i]~=(r[i] or 0) then count=count+1 end end end
+ local possible,pm,pn
+ if not changed and count>=2 and count<=4 and r then
+  local before,after=0,0
+  for _,i in ipairs(S) do
+   if b[i]~=0 then before=before+1 end
+   if (r[i] or 0)~=0 then after=after+1 end
+  end
+  if before-after>=0 and before-after<=2 and before-after<count then possible,pm,pn=Vision.link(b,r) end
  end
- if not paused and (now-missing>.055 or r and same(prev,r)) then
-  paused=true;clear("Сверяю позицию")
+ local definite=changed or labels.turn and labels.turn~=b.s or possible
+ if not paused and (definite or now-missing>.16) then
+  paused=true;clear("Обновление позиции")
  end
- if r and same(prev,r) and (not g.textOnly or key(prev)==key(r)) then
+ if r and (directMove or possible and not g.textOnly and not b.assumed or same(prev,r) and (not g.textOnly or key(prev)==key(r))) then
   local c,one,two
   if g.textOnly then
    c=r
@@ -6565,7 +6929,11 @@ local function cycle()
     if not gui.Parent or serial~=epoch then return end
     if rebuilt then newGame();playerModel=rebuilt end
    end
-  else c,one,two=Vision.link(b,r);if not c and same(start(),r) then c=start() end end
+  else
+   if possible then c,one,two=possible,pm,pn else c,one,two=Vision.link(b,r) end
+   if directMove and (not c or c.s~=log.s or key(c)~=key(log)) then c=log;one=nil;two=nil end
+   if not c and same(start(),r) then c=start() end
+  end
   if c and Vision.valid(c) then Vision.track(g,c,list);commit(g,c,one,two);return end
  end
  prev=r
@@ -6575,9 +6943,10 @@ local function cycle()
   status("Восстановление")
  end
 end
-local faultAt=0
+local faultAt,hasRun=0,false
 while gui.Parent do
- task.wait((prev or pending or missing) and .006 or g and .026 or .07)
+ if hasRun then task.wait((prev or pending or missing or g) and .012 or .055) end
+ hasRun=true
  if not gui.Parent then break end
  if not gui.Enabled then gui.Enabled=true end
  local ok,err=pcall(cycle)
