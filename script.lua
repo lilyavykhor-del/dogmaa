@@ -1,4 +1,4 @@
--- ДОГМА 12 • AutoBoard / Standard chess • local chess search | optional Roblox image-name lookup
+-- ДОГМА 12 • AutoBoard 12.1 / Standard chess • local chess search | optional Roblox image-name lookup
 -- In-game: standalone Lua + quantized residual net.
 -- Optional local adapter: lua DOGMA12-AutoBoard.lua --bridge "/path/to/shared-folder"
 -- Standard POSIX Lua, Stockfish on PATH: lua DOGMA12-AutoBoard.lua --ultra 135 "startpos"
@@ -3229,11 +3229,22 @@ local function journal(labels)
  for i=1,500 do
   local r=rows[i]
   if not r then break end
-  if #r.parts==0 then
+  if #r.parts<2 then
+   -- The row number and White's move can share one label. Black's
+   -- reply can be a separate button with a slightly different baseline.
    local a={}
-   for _,w in ipairs(words) do if w.x>r.x and A(w.y-r.y)<7 then a[#a+1]=w end end
-   table.sort(a,function(x,y) return x.x<y.x end)
-   for j=1,math.min(2,#a) do r.parts[j]=a[j].v end
+   for _,w in ipairs(words) do
+    if w.x>r.x and w.x-r.x<340 and A(w.y-r.y)<=11 then a[#a+1]=w end
+   end
+   table.sort(a,function(x,y) if x.x~=y.x then return x.x<y.x end;return x.v<y.v end)
+   local last
+   for _,w in ipairs(a) do
+    if #r.parts==2 then break end
+    if not (last and last.v==w.v and A(last.x-w.x)<4) and r.parts[1]~=w.v then
+     r.parts[#r.parts+1]=w.v
+    end
+    last=w
+   end
   end
   for _,u in ipairs(r.parts) do out[#out+1]=u end
   if #r.parts<2 then break end
@@ -4463,7 +4474,7 @@ do
  end
  -- Sample board-local layers by square. Keep explicit piece metadata above
  -- artwork. Suppress complete checkerboard backgrounds and duplicate sprites.
- local function sample(g,list,map)
+ local function sample(g,list,map,expected)
   local counts,points={},{}
   for _,o in ipairs(list) do
    if o.w>g.d*.26 and o.w<g.d*1.40 and not o.decor then
@@ -4490,14 +4501,74 @@ do
     end
    end
   end
+  -- Drop tiles BEFORE counting occupied squares. Otherwise two sets of
+  -- 32 alternating tile images swamp the extra-layer check after captures.
+  for i,row in pairs(points) do
+   for j=#row,1,-1 do
+    local o=row[j]
+    local t=counts[o.key]
+    if not o.p and (t.n>=48 or t.n>=28 and t.wide>=28 and (t.light==0 or t.light==t.n)) then
+     table.remove(row,j)
+    end
+   end
+   if #row==0 then points[i]=nil end
+  end
+  -- Never treat an anonymous animation layer as a new chessman.
+  -- A replay is useful only if all required squares have actual sprites.
+  local function anonymous(o)
+   return not (o.p or map[o.key] or o.piece or o.kindHint)
+  end
+  local total,identified,expectedCount=0,0,0
+  local overlap,needed={},{}
+  for i,row in pairs(points) do
+   total=total+1
+   local verified=false
+   for _,o in ipairs(row) do
+    if o.p or map[o.key] then verified=true end
+    if #row>1 then overlap[o.key]=true end
+   end
+   if verified then identified=identified+1 end
+  end
+  if expected then
+   for _,i in ipairs(S) do
+    if expected[i]~=0 then
+     expectedCount=expectedCount+1
+     if not points[i] then expected=nil;break end
+    end
+   end
+   if total-expectedCount>8 then expected=nil end
+  end
+  -- Layers on empty squares must never enter the persistent piece map.
+  -- A second copy over a man usually marks the destination of the last move.
+  local ignore,extra,skip={},0,{}
+  for i,row in pairs(points) do
+   local possible=true
+   for _,o in ipairs(row) do
+    if not anonymous(o) then possible=false;break end
+   end
+   if possible then
+    if expected and expected[i]==0 or identified==32 and total<=40 then
+     skip[i]=true
+     for _,o in ipairs(row) do
+      if counts[o.key].n<=4 and overlap[o.key] then ignore[o.key]=true end
+     end
+    elseif total>32 and #row==1 then
+     local o=row[1]
+     if counts[o.key].n==2 and overlap[o.key] and o.w>=.90*g.d then
+      needed[o.key]=i;extra=extra+1
+     end
+    end
+   end
+  end
+  if extra>0 and total-extra==32 then for k,i in pairs(needed) do ignore[k]=true;skip[i]=true end end
   local out={}
   for i,row in pairs(points) do
    local winner,weight
    for _,o in ipairs(row) do
     local t=counts[o.key]
-    local backdrop=t.n>=48 or t.n>=28 and t.wide>=28 and (t.light==0 or t.light==t.n)
-    if not backdrop or o.p then
+    if not skip[i] and not (ignore[o.key] and #row>1 and anonymous(o)) then
      local w=(o.p and 500 or map[o.key] and 300 or o.piece and 200 or t.n>1 and 100 or 0)+math.min(30,o.z or 0)
+     if #row>1 and o.w<.95*g.d then w=w+32 end
      if winner and winner.p and o.p and o.p~=winner.p then return nil end
      if not winner or w>weight or w==weight and o.key<winner.key then winner,weight=o,w end
     end
@@ -4658,13 +4729,14 @@ do
   for _,o in ipairs(list) do if o.p then map[o.key]=o.p end end
   return map
  end
- function Vision.snapshot(g,list,labels)
+ function Vision.snapshot(g,list,labels,expected)
   if not g or g.textOnly or not g.map then return end
-  local items=sample(g,list,g.map)
+  local items=sample(g,list,g.map,expected)
   if not items or #items<2 then return end
   local obs=observeCells(g,items,g.map)
   local unknown=false
   for _,v in pairs(obs) do if v==0 then unknown=true;break end end
+  if expected and (unknown or g.shape) and compatible(expected,obs) then return expected end
   if unknown or g.shape then
    if not g.reference then return end
    local signal=labels and Vision.turn(labels,g.s)
@@ -4914,8 +4986,18 @@ do
   local most=0
   for index,g in ipairs(grids) do
    if yieldFn and index%12==0 then yieldFn() end
-   if g.priority<14 then refine(g,#typed>=2 and typed or list) end
-   local items=sample(g,list,map)
+   -- Prefer the actual square or board frame to the center of the artwork.
+   -- Piece artwork may have asymmetric padding or shift during a capture.
+   local fixed=g.priority>=14 or g.priority==11
+   if g.priority==12 then
+    for _,h in ipairs(hints or {}) do
+     if (h.priority or 0)>=11 and A(g.d-h.d)<.03*g.d and A(g.x-h.x)<.22*g.d and A(g.y-h.y)<.22*g.d then
+      g.x,g.y,g.d=h.x,h.y,h.d;fixed=true;break
+     end
+    end
+   end
+   if not fixed then refine(g,#typed>=2 and typed or list) end
+   local items=sample(g,list,map,pos)
    if items then
     most=math.max(most,#items)
     if #items>=2 then consider(g,items) end
@@ -4926,7 +5008,19 @@ do
    if not view then best.guessed=true;best.both=not labels.player end
    return best,chosen,label
   end
-  if pos and Vision.valid(pos) and not (#typed>=2 and #grids>0) then
+  -- Some clients paint the pieces into one surface and expose only a
+  -- few highlight images. Require a numbered legal game plus the board
+  -- rulers before drawing on such a surface. Never override named pieces.
+  if pos and Vision.valid(pos) and #typed==0 and most<=6 and view and source=="Журнал" and (pos.ply or 0)>=1 then
+   for _,grid in ipairs(grids) do
+    if grid.priority==12 and grid.s==view then
+     grid.textOnly=true;grid.ruler=true;grid.player=labels.player or view
+     grid.map={};grid.source="Журнал и координаты"
+     return grid,pos,grid.source
+    end
+   end
+  end
+  if pos and Vision.valid(pos) and not (#typed>=2 and #grids>0 or most>6 and #grids>0) then
    local g={x=0,y=0,d=0,s=view or labels.player or pos.s,player=labels.player or view}
    g.textOnly=true;g.both=not view;g.map=known or {}
    return g,pos,source
@@ -4935,18 +5029,96 @@ do
  end
 end
 local find=Vision.find
+-- Opening reference computed offline with Stockfish 17.1. A stored
+-- variation is never counted as search depth on the device.
+do
+ local index={}
+ local records={
+  {"",{"e2e4", "e7e5", "g1f3"},40,14},
+  {"e2e4",{"e7e5", "g1f3", "b8c6"},-30,14},
+  {"e2e4d7d5",{"e4d5", "g8f6", "d2d4"},64,16},
+  {"e2e4d7d5e4d5",{"g8f6", "d2d4", "f6d5"},-69,16},
+  {"e2e4d7d5e4d5d8d5",{"b1c3", "d5d8", "d2d4"},73,16},
+  {"e2e4d7d5e4d5d8d5b1c3",{"d5d8", "d2d4", "g7g6"},-84,16},
+  {"e2e4d7d5e4d5d8d5b1c3d5a5",{"d2d4", "g8f6", "c1d2"},70,16},
+  {"e2e4d7d5e4d5d8d5b1c3d5a5d2d4",{"g8f6", "c1d2", "a5b6"},-85,16},
+  {"e2e4d7d5e4d5d8d5b1c3d5a5d2d4g8f6",{"g1f3", "c8f5", "f3e5"},72,16},
+  {"e2e4d7d5e4d5d8d5b1c3d5a5d2d4g8f6g1f3",{"g7g6", "f1c4", "f8g7"},-75,16},
+  {"e2e4d7d5e4d5g8f6",{"f1b5", "c8d7", "b5c4"},64,16},
+  {"e2e4d7d5e4d5g8f6d2d4",{"f6d5", "g1f3", "c8f5"},-60,16},
+  {"e2e4d7d5e4d5g8f6d2d4f6d5",{"c2c4", "d5f6", "g1f3"},71,16},
+  {"e2e4e7e5",{"g1f3", "b8c6", "f1b5"},33,14},
+  {"d2d4",{"d7d5", "c2c4", "e7e6"},-20,14},
+  {"e2e4e7e5g1f3",{"b8c6", "b1c3", "g8f6"},-41,14},
+  {"e2e4e7e5g1f3b8c6",{"f1b5", "a7a6", "b5a4"},39,14},
+  {"e2e4c7c5",{"g1f3", "d7d6", "d2d4"},44,14},
+  {"e2e4c7c5g1f3",{"d7d6", "b1c3", "e7e5"},-29,14},
+  {"d2d4g8f6",{"c2c4", "e7e6", "b1c3"},26,14},
+  {"d2d4g8f6c2c4",{"e7e6", "b1c3", "d7d5"},-33,14},
+  {"d2d4d7d5",{"c2c4", "e7e6", "g1f3"},24,14},
+  {"d2d4d7d5c2c4",{"e7e6", "b1c3", "g8f6"},-34,14},
+  {"e2e4c7c5g1f3d7d6",{"d2d4", "c5d4", "f3d4"},38,14},
+  {"e2e4e7e6",{"d2d4", "d7d5", "b1c3"},45,14},
+  {"e2e4c7c6",{"g1f3", "d7d6", "d2d4"},62,14},
+  {"e2e4e7e6d2d4",{"d7d5", "b1c3", "g8f6"},-39,14},
+  {"e2e4c7c6d2d4",{"d7d6", "g1f3", "b8d7"},-64,14},
+  {"e2e4c7c6d2d4d7d5",{"e4e5", "c6c5", "g1f3"},43,14},
+  {"c2c4",{"e7e5", "d2d3", "g8f6"},-9,14},
+  {"e2e4e7e6d2d4d7d5",{"b1c3", "g8f6", "c1g5"},47,14},
+  {"g1f3",{"d7d5", "d2d4", "g8f6"},-27,14},
+  {"d2d4g8f6c2c4g7g6",{"g1f3", "f8g7", "b1c3"},34,14},
+  {"e2e4c7c5g1f3b8c6",{"d2d4", "c5d4", "f3d4"},41,14},
+  {"d2d4g8f6c2c4e7e6",{"g1f3", "d7d5", "c4d5"},17,14},
+  {"d2d4d7d5c2c4e7e6",{"b1c3", "f8e7", "g1f3"},29,14},
+  {"e2e4c7c5b1c3",{"e7e6", "g1f3", "b8c6"},-40,14},
+  {"g1f3d7d5",{"e2e3", "e7e6", "d2d4"},18,14},
+  {"b2b3",{"e7e5", "c1b2", "b8c6"},25,14},
+  {"e2e4e7e5g1f3g8f6",{"d2d4", "f6e4", "f3e5"},58,14},
+  {"e2e4c7c5g1f3e7e6",{"b1c3", "b8c6", "d2d4"},39,14},
+  {"d2d4d7d5c2c4c7c6",{"g1f3", "g8f6", "e2e3"},37,14},
+  {"c2c4e7e5",{"d2d3", "g8f6", "g1f3"},21,14},
+  {"c2c4c7c5",{"g1f3", "g7g6", "e2e3"},20,14},
+  {"g1f3d7d5g2g3",{"g7g6", "f1g2", "g8f6"},-20,14},
+  {"g2g3",{"e7e5", "c2c4", "c7c6"},-7,14},
+  {"e2e4e7e5b1c3",{"b8c6", "g1f3", "g8f6"},-25,14},
+  {"e2e4d7d6",{"d2d4", "g8f6", "b1c3"},47,14},
+  {"d2d4g8f6c2c4c7c5",{"d4d5", "g7g6", "b1c3"},68,14},
+  {"c2c4e7e5b1c3",{"g8f6", "e2e3", "f8b4"},-4,14},
+  {"g1f3g8f6",{"d2d4", "d7d5", "c2c4"},29,14},
+  {"d2d4g8f6g1f3",{"d7d5", "c2c4", "e7e6"},-25,14},
+  {"e2e4e7e5f1c4",{"g8f6", "b1c3", "f8c5"},1,14},
+ }
+ for _,row in ipairs(records) do
+  local b=start()
+  for word in row[1]:gmatch("....") do
+   b=play(b,{square(word:sub(1,2)),square(word:sub(3))})
+  end
+  index[key(b)]={position=b,pv=row[2],cp=row[3],depth=row[4]}
+ end
+ function Vision.reviewed(b,seen)
+  if b.assumed or b.limited or (b.half or 0)>12 then return end
+  local k=key(b)
+  local r=index[k]
+  if not r or r.position.s~=b.s or not same(b,r.position) or seen and (seen[k] or 0)>1 then return end
+  local m=notation(b,r.pv[1])
+  if not m or seen and (seen[key(play(b,m))] or 0)>=2 then return end
+  local pv={table.unpack(r.pv)}
+  return m,{score=r.cp,bookDepth=r.depth,depth=0,peak=0,nps=0,nodes=0,cuts=0,elapsed=0,
+   pv=pv,candidates={{u=pv[1],v=r.cp,d=0}}}
+ end
+end
 
 local function layout(w,h,g,mini,rx,ry)
  local scale=math.max(.78,math.min(1.28,math.min(w,h)/420))
  local bw,bh=mini and 206 or 270,mini and 50 or 342
  scale=math.min(scale,(w-16)/bw,(h-16)/bh)
- if g and not g.textOnly and not mini then
+ if g and (not g.textOnly or g.ruler) and not mini then
   local side=math.max(w-g.x-7.5*g.d,g.x-.5*g.d)-16
   if side>=bw*.8 then scale=math.min(scale,side/bw) end
  end
  local pw,ph=bw*scale,bh*scale
  local x,y=w-pw-10,(h-ph)/2
- if g and not g.textOnly then
+ if g and (not g.textOnly or g.ruler) then
   local right=g.x+7.5*g.d
   local below=g.y+7.5*g.d
   if w-right>=pw+16 then x=right+(w-right-pw)/2
@@ -5340,7 +5512,7 @@ local title=text(43,5,125,40,"догма",21)
 title.Font=Enum.Font.GothamBold
 title.TextXAlignment=Enum.TextXAlignment.Left
 title.Active=true
-local version=text(122,8,53,36,"12 · SF",11,true)
+local version=text(122,8,53,36,"12.1 SF",11,true)
 local useSF=false
 version.TextColor3=dim
 local fold=text(181,8,36,36,"−",22,true)
@@ -5415,6 +5587,7 @@ local function showPage()
  if page==1 then
   view.Text="Прогноз  ›"
   stats.Text="Глубина "..r.depth..(r.partialDepth and " +" or "").."   ·   Пик "..r.peak.."   ·   "..r.nps.." узл/с"
+  if r.bookDepth then stats.Text="Книга · SF 17.1 · глубина "..r.bookDepth end
   if r.pv[2] then summary.Text=(r.depth==0 and "Вариант  " or "Ответ  ")..r.pv[2]..(r.pv[3] and "   →   "..r.pv[3] or "")
   else summary.Text="Узлов "..r.nodes.."   ·   Отсечений "..r.cuts end
  elseif page==2 then
@@ -5580,7 +5753,7 @@ view.Activated:Connect(function()
  else navigate(1,page==1) end
 end)
 
-local confirm,prepared,firstSeen
+local confirm,prepared,firstSeen,recheckHint
 local turnObservedAt
 local clockReadings={}
 local function remaining(side)
@@ -5619,6 +5792,7 @@ local function newGame()
  prepared=nil;lastKey=nil;turnObservedAt=nil;trend.Text="Наблюдаю"
 end
 local function think()
+ recheckHint=false
  clear("Расчёт…")
  local token,board,grid,level=id,b,g,speed
  if not Vision.valid(board) or not confirm(grid,board) then status("Сверяю позицию");return end
@@ -5771,7 +5945,7 @@ local function think()
    showPage()
   else desc(t) end
   meter.Size=off(222,3)
-  if grid.textOnly then return end
+  if grid.textOnly and not grid.ruler then return end
   for k,o in ipairs(marks) do
    local i=grid.s==1 and m[k] or 119-m[k]
    o.Position=off(grid.x+(i%10-1)*grid.d,grid.y+(9-F(i/10))*grid.d)
@@ -5779,7 +5953,10 @@ local function think()
   end
  end
  local function publish(m,t,r)
-  if not valid() or not m then return end
+  if not valid() then return end
+  if not m or not r or not notation(board,uci(m)) then
+   clear("Повторная проверка");recheckHint=true;return
+  end
   if confirm and not confirm(grid,board) then clear("Сверяю позицию");return end
   if lastReport~=r then r.latency=os.clock()-(firstSeen or os.clock()) end
   r.plan=objective(board,r);r.style=label;r.sensor=grid.source or (grid.textOnly and "Текст" or "Доска")
@@ -5789,7 +5966,15 @@ local function think()
   show(m,t)
   if not board.assumed and not grid.both and level==3 and A(r.score)<99000 then ponder(play(board,m),false) end
  end
- if lastKey==boardKey and level==lastMode then publish(lastMove,lastLabel,lastReport);return end
+ if lastKey==boardKey and level==lastMode and lastMove and notation(board,uci(lastMove)) then
+  publish(lastMove,lastLabel,lastReport);return
+ end
+ -- Present a single verified move, never a speculative preview that
+ -- jumps to another square when the local time slice expires.
+ if not useSF then
+  local m,report=Vision.reviewed(board,ctx.seen)
+  if m then publish(m,"Книга",report);return end
+ end
  task.spawn(function()
   local function runSearch()
   local begin=os.clock()
@@ -5864,7 +6049,7 @@ end
 version.Activated:Connect(function()
  if type(writefile)~="function" or type(readfile)~="function" then detail.Text="Нет доступа к общей папке";return end
  useSF=not useSF;lastKey=nil
- version.Text=useSF and "SF · Вкл" or "12 · SF"
+ version.Text=useSF and "SF · Вкл" or "12.1 SF"
  version.TextColor3=useSF and mint or dim
  if useSF then speed=3;theme() end
  if g and b then firstSeen=os.clock();think() end
@@ -5934,7 +6119,11 @@ local lastJournal,lastBoard
 local function readJournal(labels)
  local parts={}
  for _,o in ipairs(labels) do
-  parts[#parts+1]=o.raw.."@"..F(o.x)..","..F(o.y)
+  -- Clocks are unrelated to the move record. Do not replay an entire
+  -- game on every timer tick or on subpixel UI animation.
+  if not o.raw:match("^%s*%d+:%d+") then
+   parts[#parts+1]=o.raw.."@"..F(o.x*.25)..","..F(o.y*.25)
+  end
  end
  table.sort(parts)
  local stamp=(labels.uci or "").."|"..table.concat(parts,"|")
@@ -6180,8 +6369,23 @@ local needsRefresh,missing,anchor,probeAt=false,nil,nil,0
 local manual=nil
 local function readLive(grid,images,labels)
  if grid.manual then return manual end
- if grid.textOnly then return readJournal(labels) end
- return Vision.snapshot(grid,images,labels)
+ if grid.textOnly then
+  if grid.ruler then
+   local ok=false
+   for _,r in ipairs(rulers(labels,forced)) do
+    if r.s==grid.s and A(r.d-grid.d)<.03*grid.d and A(r.x-grid.x)<.22*grid.d and A(r.y-grid.y)<.22*grid.d then ok=true;break end
+   end
+   if not ok then return end
+  end
+  return readJournal(labels)
+ end
+ local record=readJournal(labels)
+ local view=Vision.snapshot(grid,images,labels,record)
+ -- A move can arrive in the log before the animation on the board ends.
+ -- Never publish the old move during that transition.
+ if record and view and grid.reference and same(view,grid.reference) and not same(record,view)
+  and record.ply and grid.reference.ply and record.ply>grid.reference.ply then return end
+ return view
 end
 confirm=function(grid,board)
  local images,labels=scan()
@@ -6305,10 +6509,13 @@ local function cycle()
   return
  end
  local r=readLive(g,list,labels)
- if g.textOnly and now>=probeAt and #list>=2 then
+ if g.textOnly and now>=probeAt and (#list>=2 or not g.manual) then
   probeAt=now+.65
   local grid,pos=find(list,labels,forced,b,known,breathe,rects)
   if not gui.Parent or serial~=epoch then return end
+  if grid and not g.manual and (grid.ruler~=g.ruler or grid.ruler and grid.s~=g.s) then
+   rejoin();return
+  end
   if grid and not grid.textOnly and (same(pos,b) or not g.manual or Vision.link(b,pos)) then
    grid.both=g.both;firstSeen=now
    if same(pos,b) then commit(grid,b) else manual=nil;g=nil;pending=pos;clear("Сверяю позицию") end
@@ -6335,8 +6542,8 @@ local function cycle()
    if not paused then clear("Сверяю очередь");paused=true end
    return
   end
-  if paused or needsRefresh then paused=false;needsRefresh=false;think()
-  elseif current and not g.textOnly then for _,o in ipairs(marks) do o.Visible=true end end
+  if paused or needsRefresh or recheckHint then paused=false;needsRefresh=false;think()
+  elseif current and (not g.textOnly or g.ruler) then for _,o in ipairs(marks) do o.Visible=true end end
   return
  end
  if not missing then
