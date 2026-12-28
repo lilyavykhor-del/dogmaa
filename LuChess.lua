@@ -1,4 +1,4 @@
--- LuChess 1.1 | Local bot training for Roblox / Luau
+-- LuChess 1.2 | Local bot training for Roblox / Luau
 -- Board reader and search based on your Dogma 12.5. Optional Stockfish 19 via local companion on 127.0.0.1 only.
 -- Run as a client script. Start a bot game on a 2D board or open the built-in trainer.
 -- Neural move policy 36 -> 24 -> 12 -> 1. Final decision by legal chess search.
@@ -23,8 +23,7 @@ for _, i in ipairs(S) do
 end
 local function hit(b, i, s)
 	if b[i - 10 * s + 1] == s or b[i - 10 * s - 1] == s then return true end local knight = s * 2 if
-		b[i + 21] == knight or b[i - 21] == knight or b[i + 19] == knight
-		or b[i - 19] == knight or b[i + 12] == knight or b[i - 12] == knight
+		b[i + 21] == knight or b[i - 21] == knight or b[i + 19] == knight or b[i - 19] == knight or b[i + 12] == knight or b[i - 12] == knight
 		or b[i + 8] == knight or b[i - 8] == knight
 	then
 		return true
@@ -39,8 +38,7 @@ local function hit(b, i, s)
 	if p == queen or p == slider then return true end j = i - 10 p = b[j] if p == king then return true end
 	while p == 0 do j = j - 10 p = b[j] end if p == queen or p == slider then return true end j = i + 1 p = b[j]
 	if p == king then return true end while p == 0 do j = j + 1 p = b[j] end if p == queen or p == slider then return true end
-	j = i - 1 p = b[j] if p == king then return true end while p == 0 do j = j - 1 p = b[j] end
-	if p == queen or p == slider then return true end
+	j = i - 1 p = b[j] if p == king then return true end while p == 0 do j = j - 1 p = b[j] end if p == queen or p == slider then return true end
 	return false
 end
 local function king(b)
@@ -49,7 +47,7 @@ local function king(b)
 end
 local function play(b, m)
 	local c = table.clone and table.clone(b) or {} if not table.clone then for k, v in pairs(b) do c[k] = v end end
-	c.units = nil c.index = nil c.nn = nil c.acc1 = nil c.acc2 = nil c.hash = nil c.base = nil c.phase = nil c.rooks = nil
+	c.bb64=nil c.a3=nil c.a4=nil c.units = nil c.index = nil c.nn = nil c.acc1 = nil c.acc2 = nil c.hash = nil c.base = nil c.phase = nil c.rooks = nil
 	c.queens = nil c.ply = (b.ply or 0) + 1 local i, j, s = m[1], m[2], b.s c.s, c.e, c[i], c[j] = -s, 0, 0, m[3] and m[3] * s or b[i]
 	if i == 25 or i == 95 or i == 21 or i == 28 or i == 91 or i == 98 then c[-i] = true end
 	if j == 21 or j == 28 or j == 91 or j == 98 then c[-j] = true end
@@ -72,8 +70,7 @@ for _, h in ipairs(S) do
 end
 local function pinned(b, h, i, s)
 	local d = step[h][i] if not d then return false end local j = h + d
-	while b[j] == 0 do j = j + d end if j ~= i then return false end j = j + d
-	while b[j] == 0 do j = j + d end
+	while b[j] == 0 do j = j + d end if j ~= i then return false end j = j + d while b[j] == 0 do j = j + d end
 	return b[j] == -5 * s or b[j] == -((A(d) == 1 or A(d) == 10) and 4 or 3) * s
 end
 local function fork(b, s, p, j)
@@ -96,8 +93,11 @@ local function evasion(b, h, s)
 		if b[j] == -5 * s or b[j] == -s * (k <= 4 and 3 or 4) then for q = h + d, j, d do targets[q] = true end return targets end
 	end
 end
+local function packMove(m) return m[1]+128*m[2]+16384*(m[3] or 0) end
+local function unpackMove(id) local p=F(id/16384) return {id%128,F(id/128)%128,p>0 and p or nil} end
 local function moves(b, tactical, one, inCheck, knownMove, checksOnly, forks, pool)
-	local l, s, h = {}, b.s, king(b) if knownMove then l.any = true end local safe, discovered, unknown
+	local l, s, h = pool and pool.list or {}, b.s, king(b)
+	if pool then if not l then l={} end pool.list=l l.any=nil if table.clear then table.clear(l) else for z=#l,1,-1 do l[z]=nil end end end if knownMove then l.any = true end local safe, discovered, unknown
 	local targets = inCheck and evasion(b, h, s) local enemy = checksOnly and (s == 1 and b.bk or b.wk)
 	local function add(i, j, p, double)
 		local x, y = b[i], b[j] local ep = x == s and j == b.e local capture = y ~= 0 or ep
@@ -123,8 +123,7 @@ local function moves(b, tactical, one, inCheck, knownMove, checksOnly, forks, po
 			local rook, mid = j > i and i + 3 or i - 4, (i + j) / 2 b[i], b[rook], b[mid], b[j] = 0, 0, s * 4, x ok = not hit(b, j, -s)
 			b[i], b[rook], b[mid], b[j] = x, s * 4, 0, 0
 		else
-			b[i], b[j] = 0, x if ep then b[j - 10 * s] = 0 end ok = not hit(b, i == h and j or h, -s) b[i], b[j] = x, y
-			if ep then b[j - 10 * s] = -s end
+			b[i], b[j] = 0, x if ep then b[j - 10 * s] = 0 end ok = not hit(b, i == h and j or h, -s) b[i], b[j] = x, y if ep then b[j - 10 * s] = -s end
 		end
 		if not ok then return end l.any = true if one or tactical and not capture and not p and not double then return end
 		local weight = capture and 10000 + 10 * (V[A(y)] or 100) - V[A(x)] or 0 if double then weight = weight + 7000 end
@@ -138,7 +137,7 @@ local function moves(b, tactical, one, inCheck, knownMove, checksOnly, forks, po
 		end
 		local index = #l + 1 local u = pool and pool[index]
 		if u then u[1], u[2], u[3], u.w, u.y = i, j, p, weight, nil else u = { i, j, p, w = weight } if pool then pool[index] = u end end
-		l[index] = u
+		u.id=i+128*j+16384*(p or 0) u.threat=nil l[index] = u
 	end
 	local squares = b.units and b.units[s] or S for ix = 1, #squares do
 		local i = squares[ix] if one and l.any then break end local p = b[i] * s
@@ -170,8 +169,7 @@ local function moves(b, tactical, one, inCheck, knownMove, checksOnly, forks, po
 			if p == 6 and (not tactical or not l.any) and i == (s == 1 and 25 or 95) and not b[-i] and not hit(b, i, -s) then
 				for t = -1, 1, 2 do
 					local r = t == 1 and i + 3 or i - 4 if
-						b[r] == 4 * s and not b[-r] and b[i + t] == 0
-						and b[i + 2 * t] == 0 and (t == 1 or b[i - 3] == 0) and not hit(b, i + t, -s)
+						b[r] == 4 * s and not b[-r] and b[i + t] == 0 and b[i + 2 * t] == 0 and (t == 1 or b[i - 3] == 0) and not hit(b, i + t, -s)
 					then
 						add(i, i + 2 * t)
 					end
@@ -187,8 +185,7 @@ local pst, files, advance = {}, {}, {} for p = -6, 6 do
 		for _, i in ipairs(S) do
 			local r, f = s == 1 and F(i / 10) - 1 or 10 - F(i / 10), i % 10 local z = center[i] local v = V[A(p)]
 			if A(p) == 1 then
-				files[s * i] = s * f
-				advance[s * i] = r
+				files[s * i] = s * f advance[s * i] = r
 				v = v + z * 3 + r * 2 + ((f == 4 or f == 5) and r >= 4 and 16 or 0) - ((f == 4 or f == 5) and r == 2 and 14 or 0)
 			elseif A(p) == 2 then
 				v = v + z * 10 - ((f == 1 or f == 8) and 10 or 0)
@@ -203,15 +200,13 @@ local pst, files, advance = {}, {}, {} for p = -6, 6 do
 end
 local bits = {} for i = 31, 88 do if i % 10 > 0 and i % 10 < 9 then bits[i] = 2 ^ ((F(i / 10) - 3) * 8 + i % 10 - 1) end end
 local function material(b, x, i, d)
-	if x == 0 or A(x) == 6 then return end
-	b.base = b.base + d * pst[x][i]
+	if x == 0 or A(x) == 6 then return end b.base = b.base + d * pst[x][i]
 	if x == 1 then
 		b.white = b.white + d * bits[i]
 	elseif x == -1 then
 		b.black = b.black + d * bits[i]
 	else
-		b.phase = b.phase + d * V[A(x)]
-		if A(x) == 5 then b.queens[i] = d == 1 and x / 5 or nil end
+		b.phase = b.phase + d * V[A(x)] if A(x) == 5 then b.queens[i] = d == 1 and x / 5 or nil end
 		if x == 3 then
 			b.wb = b.wb + d
 		elseif x == -3 then
@@ -219,8 +214,7 @@ local function material(b, x, i, d)
 		elseif A(x) == 4 then if d == 1 then b.rooks[i] = x / 4 else b.rooks[i] = nil end end
 	end
 end
-local hashMod = 4503599627370496 local pieceHash, stateHash = {}, {}
-do
+local hashMod = 4503599627370496 local pieceHash, stateHash = {}, {} do
 	local seed = 19349663
 	local function random26() seed = (seed * 48271) % 2147483647 return seed % 67108864 end
 	local function random52() return random26() * 67108864 + random26() end
@@ -228,8 +222,7 @@ do
 	for i = 1, 3200 do stateHash[i] = random52() end
 end
 local function boardHash(b) local h = 0 for _, i in ipairs(S) do h = (h + pieceHash[b[i]][i]) % hashMod end return h end
-local net1, net2 = {}, {}
-do
+local net1, net2 = {}, {} do
 	local data = {
 		0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 		0,0,0,0,0,0,0,0,0,0,0,0,-260,33,-143,-37,-127,-79,-240,-49,-73,-212,-24,-20,-170,-74,9,-27,79,-479,-182,-80,-347,52,-151,-216,
@@ -325,6 +318,113 @@ local function residual(b)
 	z = z + 20.276291 * unit((F(y / 4294967296) - 32768) / 1024, -0.6859649 + q * 0.3718528)
 	return math.max(-160, math.min(160, z))
 end
+-- LC12: signed piece-square accumulator, 4 threat features, paired clipped activations.
+local Brain={useExperience=true,baseWeights={0,0,0,0,0,0},budget=.00165,games=0,samples=0,delta={0,0,0,0,0,0},contempt=0} do
+local weights={
+27,-4,-7,-41,0,-5,-8,5,6,-16,-14,-7,11,9,-20,-17,11,24,0,-10,17,-5,11,24,10,1,11,-10,-3,-9,-3,-7,-3,-6,1,1,5,22,-24,20,-4,-19,-3,1,16,-16,3,2,
+-225,-82,-136,-104,-203,-88,98,-95,-78,-96,36,-140,-77,-42,-164,-178,34,-216,-4,85,-107,-70,-13,-118,104,95,-52,27,69,-212,-136,-128,9,-206,-39,55,20,-65,-8,161,42,-93,-74,37,-67,-56,-13,-227,
+-97,-182,-239,-115,104,-153,-180,-158,-38,-74,-164,-44,-50,-66,115,-129,-390,-18,32,2,-26,-2,-108,-206,-192,-94,-195,32,-176,0,-108,60,88,24,-79,-164,-34,-88,-47,-54,27,53,-189,-187,-226,-85,-14,-1,
+-189,-38,-108,-91,-271,-98,-162,-229,-247,-243,-203,-41,-104,-36,-121,-97,-136,106,-171,-38,-172,-118,-77,-40,-117,-191,-44,-105,-40,-92,-131,-61,-80,-104,-153,-67,-85,181,7,-149,-53,-281,-67,-71,-83,-176,-159,-67,
+-50,-200,-48,-88,-90,1,-159,52,-51,-47,-156,-134,-67,-43,-107,-22,-310,42,-209,-104,-82,-208,-182,-11,-137,-198,-5,-196,-151,-160,-275,-322,-15,-198,81,182,48,-32,12,-13,-1,-47,-102,27,-106,85,-93,-63,
+-54,-100,-91,-172,-243,-45,-108,-99,-81,-71,-218,-147,43,121,-20,177,-23,27,-194,2,-122,-119,6,-175,-8,-12,36,-5,-3,-24,47,-94,18,113,171,122,-181,-204,110,-193,113,-84,-198,-110,-251,-54,-209,-104,
+-407,-389,-393,-307,-351,-334,-198,-272,-269,-114,-350,-316,-307,-301,-221,-223,-208,-199,-410,-410,-135,-361,-275,-283,-92,-144,-172,-76,-176,-292,-38,70,-64,7,-86,-131,-182,-239,-349,-227,-405,-369,-213,-140,-191,-297,-137,-259,
+-3,20,-5,25,-18,9,-20,7,24,-25,-13,4,-3,-21,18,1,20,5,-18,-7,21,-21,-7,9,16,13,-23,32,-3,0,0,-4,-15,-5,20,-21,-37,8,5,11,27,-11,3,8,19,16,-13,-21,
+-312,-386,-364,-263,-289,-410,-21,-55,87,-137,-96,196,-161,-36,-105,-42,-16,-101,-128,-24,14,-25,-6,-107,-7,-21,-117,74,-57,-171,68,161,305,-111,302,283,23,-17,34,26,36,27,-85,-173,-145,-213,50,-183,
+0,-31,-258,44,-97,-21,-34,53,61,59,-29,-74,41,-42,194,-21,-73,8,66,-43,88,-52,-66,-30,41,-23,38,-108,82,23,20,252,145,96,-136,222,-33,94,19,55,-80,48,-76,-55,49,-276,-75,40,
+-38,96,53,42,18,-37,237,83,169,45,33,52,75,-46,27,-53,209,97,223,246,149,169,201,67,-38,-7,26,19,141,1,-15,-27,83,11,60,138,150,230,254,160,237,76,-205,-82,-16,-147,23,-72,
+13,-184,-86,-139,74,-81,-56,45,40,-8,100,284,134,319,179,243,99,175,26,-49,36,-139,16,147,88,147,28,36,33,-21,-73,-126,119,-148,148,95,-196,6,51,0,-50,19,0,-8,-232,-45,25,37,
+-95,-32,-18,-14,27,5,46,8,146,109,-25,-81,117,49,80,95,-136,175,-67,104,109,22,32,146,-1,-99,108,-19,172,61,156,157,129,78,268,97,30,40,85,-2,265,50,24,159,73,161,114,-28,
+-165,-97,0,52,61,-60,67,45,64,-11,230,113,-185,-16,-83,-190,42,-60,-181,-132,19,-135,189,-19,140,167,111,187,192,122,59,80,8,97,-11,-25,-45,-131,-60,5,15,49,109,42,184,192,-92,224,
+-124,-47,-194,-210,-62,-42,56,-32,30,54,-52,-13,-12,-75,34,216,215,210,-31,68,123,-27,60,-20,269,153,188,248,165,29,-152,11,-35,-32,-63,-90,98,83,15,22,125,-92,410,410,405,410,410,410,
+240,96,135,75,325,198,-134,-158,-91,-245,-89,-102,-34,-166,-169,-166,-290,-221,-238,-79,85,-126,-9,125,263,235,331,212,229,308,-260,-200,-290,-161,-343,-236,-228,-249,-338,-246,-318,-281,38,-22,-37,-90,-255,-91,
+179,-54,356,49,406,405,-62,56,97,194,182,41,75,-72,89,-80,40,183,-107,-64,-74,58,-73,1,59,52,105,65,259,215,42,-46,99,-60,87,117,69,97,267,247,37,310,-164,-157,-63,-123,-393,-343,
+104,8,67,103,363,-36,51,60,192,-88,246,218,-27,89,73,130,97,25,-58,-34,112,-2,43,123,87,132,101,145,167,227,298,146,173,272,128,163,90,40,197,89,207,207,34,-26,207,25,253,73,
+-63,36,59,4,33,240,38,68,264,-53,165,231,190,38,270,156,252,131,99,-41,194,102,137,96,111,48,119,39,-75,116,92,117,144,131,247,186,73,180,195,184,287,2,6,-147,91,-66,63,108,
+1,-47,-142,-100,-107,128,-59,-137,-2,5,76,-34,76,48,247,88,17,135,201,141,110,173,260,215,72,158,225,165,329,97,76,40,195,63,202,101,33,85,213,-124,156,208,-89,4,127,59,237,147,
+78,22,186,-12,70,84,98,51,210,72,155,112,198,106,188,-49,409,265,101,29,82,118,19,144,55,20,275,10,122,60,3,-76,175,59,-18,115,15,-147,116,-3,62,173,73,-12,103,-3,26,63,
+48,52,169,-64,263,95,8,124,121,226,223,18,-118,-67,30,-215,-18,65,-7,54,-29,9,135,-19,-133,-239,-189,-238,-352,-97,165,129,12,-2,97,98,31,-26,100,-82,5,-64,95,37,147,62,101,184,
+155,90,33,174,-142,71,-78,77,121,110,20,109,130,160,61,201,-154,-18,-233,-235,-62,-238,-152,-131,160,206,125,271,-95,-195,104,102,242,120,165,161,140,5,-44,79,-15,104,-104,-94,-163,-53,51,-206,
+-63,-12,-76,-190,-79,73,122,225,199,238,62,15,-31,-114,-260,8,-245,-153,-86,-67,-63,-77,-223,-76,31,9,-26,-57,61,81,-393,-359,-410,-388,-410,-410,-258,-133,-2,-221,28,-14,24,46,312,33,271,225,
+-4,-109,-131,-218,-98,41,-184,-14,-116,-41,-136,-153,-87,-6,-90,-61,-130,2,42,-52,-56,41,-114,-59,-140,-122,-33,-81,-99,-88,-31,-15,-31,-1,-59,-223,37,-74,47,-95,-95,-39,-181,-120,-114,-206,-18,-82,
+-76,-257,-164,-46,-232,-388,62,20,-74,80,103,84,38,-52,46,48,84,161,67,1,-6,-12,-160,106,-31,-36,64,-128,17,-184,37,99,126,176,14,-11,-87,-120,-90,-10,-86,-156,-134,-181,-165,-164,-57,-158,
+154,119,-2,116,18,-16,-196,-66,-196,-182,-240,-112,-69,-87,-199,-122,-177,-54,100,-124,-59,-91,-12,-39,76,25,-104,-80,-203,-53,28,98,107,10,177,113,128,22,-71,114,37,268,-173,-56,254,-85,181,0,
+-82,-102,-170,-41,-144,-190,97,13,83,94,100,82,-157,-130,-349,-187,-333,-302,-130,-18,-69,-249,-70,-148,-72,99,-123,-205,-25,-245,-100,-244,-83,-295,-74,-66,-17,-181,-156,-143,-163,62,-198,-149,-263,-301,-318,-352,
+-85,44,131,-77,-18,122,-105,-113,-160,-294,-98,-36,-119,-145,-156,-93,-150,-102,0,-4,-108,-15,-177,-41,-50,-17,-59,53,11,-8,-66,-53,-89,-83,-203,-53,-15,64,-58,179,42,-16,-31,-79,136,-136,72,127,
+-82,-34,1,-103,31,-34,-181,-125,-80,-155,-195,-73,-257,-68,-82,62,74,-22,-161,-221,-298,-9,-277,-195,58,21,-217,19,-35,-226,-19,-44,-43,-125,105,-47,-15,0,10,-67,-21,-147,21,36,66,-33,67,-6,
+-212,-230,-75,-227,-109,-72,58,53,268,236,49,-12,-253,-107,-17,-256,-98,-92,-62,-149,-229,-86,-200,-166,62,87,34,-28,-19,-88,-68,-101,-126,-52,-86,-123,-75,-21,5,34,137,139,-48,-158,-175,-122,-123,-248,
+17,-49,57,33,-46,-103,-148,-280,-329,-330,-393,-304,91,79,195,155,16,-34,-98,-130,-157,-212,-129,-112,25,66,-11,-41,81,-164,-219,-267,-409,-269,-410,-365,-171,-226,-287,-85,-245,-249,-118,-51,-96,-36,-62,-163,
+-158,0,-92,-55,-61,-182,-95,-117,-190,6,-16,-168,-178,39,20,15,-149,-103,-252,-185,-119,-189,-218,-101,-84,-31,-107,-53,-125,-410,-85,-117,-377,-317,-266,-217,0,-23,-5,-153,-224,-176,-142,-252,-93,-179,-22,-32,
+-283,-310,-357,-387,-404,-285,-158,-2,-54,7,-62,-142,-223,-206,-140,-61,-168,-94,-233,-190,-124,-111,-14,-146,-25,-144,-148,-216,-81,-70,-225,-296,-259,-97,-196,-208,-9,-198,-160,-190,-151,-410,-95,-185,-323,-93,-258,-184,
+67,102,-223,-194,-242,-170,-77,-133,-82,-32,-149,-162,-106,-4,18,-31,-39,-105,-101,-88,-159,-36,-46,-145,41,206,-118,-27,-48,-71,-21,-166,-101,23,-55,-81,-147,-29,-185,-47,-249,-120,-122,-52,-131,48,25,106,
+-342,-183,-321,-232,-304,-410,136,6,-1,93,-121,67,-73,-231,-205,-197,-327,-220,-138,-25,-201,2,-92,-134,90,35,-149,-64,-20,-155,-106,-36,-190,55,-44,-237,18,-181,-105,-77,-39,-118,233,59,-42,98,-95,-46,
+-46,83,-151,-97,30,8,-272,-132,-314,-159,-211,-211,-119,-15,21,-17,-15,6,77,-136,-264,-16,-39,-84,-118,-121,-186,23,-401,-325,-80,-225,-126,-154,-270,-293,-180,-165,-88,-78,-130,-280,129,-145,-3,223,-180,-66,
+-122,-24,-155,-77,10,-17,-352,-409,-273,-391,-334,-186,-290,-166,-190,-271,-182,-253,-194,-153,-78,-59,-141,-128,-76,17,-8,-129,33,-121,-301,-356,-375,-306,-339,-410,-81,-82,172,-93,66,19,99,-7,-7,-3,-162,53,
+135,-41,-117,74,-61,3,-181,-156,-256,-128,-251,-334,-87,124,-171,-16,-303,24,-329,-388,-187,-359,-220,-130,1,-3,-62,51,-73,0,263,145,93,108,165,71,-106,-127,-126,-179,-192,-80,-138,-101,-136,-20,-191,-78,
+44,-64,-187,-88,33,-69,-118,-79,-32,-83,-17,-79,98,-53,61,130,123,139,-410,-410,-410,-408,-410,-410,190,249,232,225,309,161,56,-28,-176,-145,-22,-39,-137,-219,-180,-72,-172,-169,46,42,78,66,56,-123,
+-143,-75,5,-80,167,-89,89,73,158,104,85,173,-18,10,198,-19,270,51,-124,-10,-11,-176,17,19,-120,-52,-22,-81,68,131,25,-79,-43,51,43,-84,98,73,67,164,8,27,117,113,-12,62,20,16,
+86,32,23,-41,158,4,-126,6,302,41,199,-256,-88,-56,-53,-32,-267,-174,68,-80,-39,-23,-45,-135,60,97,-83,-40,-202,105,-111,-21,-127,-56,107,-119,72,17,0,-131,-66,83,16,-3,2,58,131,148,
+-121,-246,-269,-313,-269,-204,-110,-103,-39,-17,-77,-67,99,-54,48,32,-24,118,60,13,-131,8,-109,60,-112,-158,-32,-201,-82,3,-25,46,-57,36,69,-120,77,56,-6,-35,48,-206,160,147,63,81,-35,130,
+-73,-122,-220,-176,-172,-258,21,84,153,48,-35,145,-141,-108,51,104,-199,-203,-109,-148,-169,-102,-235,-175,-106,-126,-151,-102,-234,-100,23,-77,-282,57,-110,-213,141,86,29,175,33,-25,137,280,277,248,223,212,
+-255,-243,-261,-268,-399,-382,-201,-184,-210,-142,-180,-201,-50,-50,-194,-21,-147,-67,-222,-229,-359,-111,-360,-211,30,8,-71,26,61,11,-133,-53,-67,-60,-78,-120,4,-1,-206,7,-33,-124,-338,-324,-410,-360,-369,-403,
+-151,-136,-175,-93,-178,-190,74,-3,-136,42,-148,-168,-13,-22,-10,-20,-34,17,126,115,-24,47,74,7,-274,-333,-316,-339,-410,-336,147,123,37,87,150,90,-4,-19,38,20,-26,25,-187,-191,14,-204,-196,-106,
+-48,-138,-216,-46,-165,-183,410,410,410,410,410,410,243,244,307,236,274,295,-68,-62,-32,-88,25,78,-12,-32,-39,-47,2,6,-7,2,-36,28,1,-5,8,-4,-11,13,1,-10,11,7,6,-4,17,-14,
+13,24,-14,4,-28,1,181,212,264,213,274,256,160,279,315,203,236,267,-22,9,-5,-24,-3,-8,-17,-6,13,-15,-6,-22,-7,21,8,-11,-9,19,-2,-8,18,-6,-11,7,-20,-6,-11,3,-1,29,
+}
+local biases,phaseW,head={-0.0727709,0.1177728,0.270658,-0.07816452,0.2716729,0.1796283},{-0.2874914,-0.4265517,0.292175,-0.3584796,0.2666871,0.3123413},{46.49324,46.30195,44.78374,47.16123,45.58632,45.66782}
+local pressure={{-0.05988776,-0.08893014,-0.05592823,-0.09591833,-0.06979082,-0.02712454},{-0.2966886,-0.250312,-0.4559441,-0.3229709,-0.3562639,-0.4465295},{-0.1675066,-0.1585909,-0.1511609,-0.1248935,-0.1257678,-0.1100923},{-0.2241342,-0.4630233,-0.4783753,-0.2466059,-0.434259,-0.3459078}}
+
+local lo,hi,mask,half,forward,back={},{},{},{},{},{}
+for _,i in ipairs(S) do local k=(F(i/10)-2)*8+i%10-1 mask[i]=2^(k%32) half[i]=k<32 and 0 or 1 end
+for p=-6,6 do
+	lo[p]={} hi[p]={}
+	for _,i in ipairs(S) do
+	local s=p>0 and 1 or -1 local r=F(i/10)-2 local j=((A(p)-1)*64+(p>0 and r or 7-r)*8+i%10-1)*6
+	lo[p][i]=p==0 and 0 or s*(weights[j+1]+65536*weights[j+2]+4294967296*weights[j+3])
+	hi[p][i]=p==0 and 0 or s*(weights[j+4]+65536*weights[j+5]+4294967296*weights[j+6]) end
+end
+-- Each pair of 32-bit lanes represents 64 squares. Pawn diagonals stay separate so overlapping attacks survive removal.
+local function piece(b,p,i,sign)
+	if p==0 then return end b.a3=b.a3+lo[p][i]*sign b.a4=b.a4+hi[p][i]*sign local bb=b.bb64 local j=2*(p+6)+half[i]+1
+	bb[j]=bb[j]+sign*mask[i]
+	if p==1 or p==-1 then
+	local offset=p==1 and 27 or 31 local a=i+10*p-1 if mask[a] then local h=offset+half[a] bb[h]=bb[h]+sign*mask[a] end
+	a=a+2 if mask[a] then local h=offset+2+half[a] bb[h]=bb[h]+sign*mask[a] end
+	end
+end
+function Brain.init(b) b.a3,b.a4,b.bb64=0,0,{} for i=1,34 do b.bb64[i]=0 end for _,i in ipairs(S) do if b[i]~=0 then piece(b,b[i],i,1) end end end
+function Brain.change(b,m,d)
+	local i,j,x,y=m[1],m[2],m.x,m.y local s=x>0 and 1 or -1 piece(b,x,i,-d) piece(b,m[3] and s*m[3] or x,j,d) if y~=0 then piece(b,y,j,-d)
+	elseif A(x)==1 and j==m.ep then piece(b,-s,j-10*s,-d)
+	elseif A(x)==6 and A(j-i)==2 then piece(b,4*s,j>i and i+3 or i-4,-d) piece(b,4*s,(i+j)/2,d) end
+end
+local band=bit32 and bit32.band
+function Brain.pawn(b,i,s)
+	if not band or not b.bb64 then return b[i-10*s-1]==s or b[i-10*s+1]==s end local k=(s==1 and 27 or 31)+half[i]
+	return band(b.bb64[k],mask[i])~=0 or band(b.bb64[k+2],mask[i])~=0
+end
+local function danger(b,k,s)
+	local v=0
+	for _,i in ipairs(near[k]) do if b[i]==0 and (Brain.pawn(b,i,-s) or hit(b,i,-s)) then v=v+2 end if b[i]==s then v=v-1 end if b[i+10*s]==-s then v=v+3 end end
+	return v
+end
+function Brain.score(b,params,out)
+	if b.phase<1200 then return 0 end local t1,t2,t3,t4=0,0,0,0
+	for s=-1,1,2 do
+	for _,i in ipairs(b.units[s]) do
+	local p=A(b[i])
+	if p>1 and p<6 and hit(b,i,-s) then
+	local defended=hit(b,i,s) if p<4 then if defended then t1=t1+s else t2=t2+s end elseif defended then t3=t3+s else t4=t4+s end end end end
+	local q=math.min(1,b.phase/6300) local total=0 local value=b.a3+140739635871744
+	for j=1,6 do
+	if j==4 then value=b.a4+140739635871744 end
+	local x=(value%65536-32768)/1024+pressure[1][j]*t1+pressure[2][j]*t2+pressure[3][j]*t3+pressure[4][j]*t4 value=F(value/65536)
+	local z=unit(x,biases[j]+q*phaseW[j]) if out then out[j]=z end total=total+z*(head[j]+params[j]) end
+	if b.phase>3500 then total=total+.65*(danger(b,b.bk,-1)-danger(b,b.wk,1)) end
+	return math.max(-85,math.min(85,total))
+end
+end
+local function wipe(t) if table.clear then table.clear(t) else for k in pairs(t) do t[k]=nil end end return t end
+
 local function prepare(src)
 	local b = {
 		units = { [1] = {}, [-1] = {} }, index = {}, acc1 = 0, acc2 = 0, base = 0, white = 0, black = 0, wb = 0, bb = 0, phase = 0, rooks = {},
@@ -332,15 +432,9 @@ local function prepare(src)
 	}
 	for k, v in pairs(src) do
 		if
-			type(k) == "number"
-			or k == "s"
-			or k == "e"
-			or k == "ply"
-			or k == "half"
-			or k == "limited"
-			or k == "assumed"
-			or k == "prevTo"
-			or k == "prevTake"
+			type(k) == "number" or k == "s" or k == "e"
+			or k == "ply" or k == "half" or k == "limited"
+			or k == "assumed" or k == "prevTo" or k == "prevTake"
 			or k == "prevPiece"
 		then
 			b[k] = v
@@ -355,21 +449,21 @@ local function prepare(src)
 			b.bk = i
 		elseif p ~= 0 then material(b, p, i, 1) end
 	end
-	b.hash = boardHash(b)
+	b.hash = boardHash(b) Brain.init(b)
 	return b
 end
 local function pawnData(b, ctx)
 	local hash = (b.white % 2039 + 37 * (b.black % 2029)) % 2048 local data = ctx and ctx.pawns[hash]
-	if data and data.w == b.white and data.b == b.black then ctx.pawnHits = ctx.pawnHits + 1 return data end
-	local count, front, list = {}, {}, {} for i = 31, 88 do
+	if data and data.w == b.white and data.b == b.black then ctx.pawnHits = ctx.pawnHits + 1 return data end local count,front,list
+	if ctx then
+	count=data and wipe(data.count) or {} ctx.front=ctx.front or {} ctx.pl=ctx.pl or {} front=wipe(ctx.front) list=wipe(ctx.pl)
+	else count,front,list={},{},{} end for i = 31, 88 do
 		local x = b[i]
 		if x == 1 or x == -1 then
-			local f = files[x * i] count[f] = (count[f] or 0) + 1
-			if x == 1 then front[f] = front[f] or i else front[f] = i end
-			list[#list + 1] = i
+			local f = files[x * i] count[f] = (count[f] or 0) + 1 if x == 1 then front[f] = front[f] or i else front[f] = i end list[#list + 1] = i
 		end
 	end
-	local structure, pass, passed = 0, 0, {} local weak = {}
+	local structure, pass, passed = 0, 0, data and wipe(data.passed) or {} local weak = ctx and wipe(ctx.weak) or {}
 	for _, i in ipairs(list) do
 		local x = b[i] local f, r = files[x * i], advance[x * i] local l, right = f - x, f + x
 		local v = -(count[f] - 1) * 16 local supported = b[i - 10 * x - 1] == x or b[i - 10 * x + 1] == x
@@ -381,32 +475,26 @@ local function pawnData(b, ctx)
 		if not supported then
 			local stop = i + 10 * x local behind = (b[stop + 10 * x - 1] == -x or b[stop + 10 * x + 1] == -x) if behind then v = v - 9 end
 			if behind or not count[l] and not count[right] then
-				local wing = i % 10 <= 4 and x or 2 * x
-				if not weak[wing] and weak[i % 10 <= 4 and 2 * x or x] then v = v - 12 end
-				weak[wing] = true
+				local wing = i % 10 <= 4 and x or 2 * x if not weak[wing] and weak[i % 10 <= 4 and 2 * x or x] then v = v - 12 end weak[wing] = true
 			end
 		end
 		local a, c, d = front[-l], front[-f], front[-right]
 		if not (a and (a - i) * x >= 9 or c and (c - i) * x >= 9 or d and (d - i) * x >= 9) then
-			passed[#passed + 1] = i
-			local extra = (r - 1) ^ 2 pass = pass + extra * x if supported then v = v + r * 2 end
+			passed[#passed + 1] = i local extra = (r - 1) ^ 2 pass = pass + extra * x if supported then v = v + r * 2 end
 			if r >= 6 then v = v + (r - 5) * 12 end
 		end
 		structure = structure + x * v
 	end
-	data = { w = b.white, b = b.black, count = count, structure = structure, pass = pass, passed = passed }
+	data=data or {} data.w,data.b,data.count,data.structure,data.pass,data.passed=b.white,b.black,count,structure,pass,passed
 	if ctx then ctx.pawns[hash] = data end
 	return data
 end
 local function royal(b, i, s, eg)
-	local f = i % 10
-	if eg == 1 then return center[i] * 10 end
-	local v = -center[i] * 8
+	local f = i % 10 if eg == 1 then return center[i] * 10 end local v = -center[i] * 8
 	if eg < 0.8 then for _, q in ipairs(near[i]) do if b[q] == -s or b[q] == -2 * s then v = v - 18 end end end
 	local rank = s == 1 and F(i / 10) - 1 or 10 - F(i / 10)
 	if rank >= 3 then
-		local cover = 0
-		for _, j in ipairs(near[i]) do if b[j] == s then cover = cover + 1 end end
+		local cover = 0 for _, j in ipairs(near[i]) do if b[j] == s then cover = cover + 1 end end
 		v = v - 14 * (rank - 2) - math.max(0, 3 - cover) * 14
 	end
 	if (s == 1 and i < 30 or s == -1 and i > 90) and (f <= 3 or f >= 7) then
@@ -416,9 +504,7 @@ local function royal(b, i, s, eg)
 			elseif b[j] and b[j + 10 * s] ~= s then
 				v = v - 24
 			elseif b[j] then v = v - 3 end
-			if b[j + 10 * s] == -s then v = v - 14 end
-			if b[j] == -s then v = v - 22 end
-			if b[j + 10 * s] == -s * 2 then v = v - 20 end
+			if b[j + 10 * s] == -s then v = v - 14 end if b[j] == -s then v = v - 22 end if b[j + 10 * s] == -s * 2 then v = v - 20 end
 			if b[j] == -s * 4 or b[j] == -s * 5 then v = v - 38 end
 		end
 	end
@@ -429,8 +515,7 @@ for _, i in ipairs(S) do local d = {} for _, j in ipairs(S) do d[j] = math.max(A
 local function race(b, pawns)
 	local delta = 0
 	for _, i in ipairs(pawns.passed) do
-		local s = b[i] local us, them = b.wk, b.bk
-		if s < 0 then us, them = them, us end
+		local s = b[i] local us, them = b.wk, b.bk if s < 0 then us, them = them, us end
 		local endSq = (s == 1 and 90 or 20) + i % 10 local left = distance[i][endSq] local push = i + s * 10
 		local adv = 7 - left local bonus = (distance[them][push] - distance[us][push]) * adv * 2
 		if b[push] ~= 0 then
@@ -808,21 +893,16 @@ local kpkRows, kpkIndex =
 		"O%P1P1P1O%O%O%O%O%P1P1P1O%O%O%O%O%P/O/O/O%O%O%O%O%P3P2P2O%O%O%O%O%O%O'O'K7K7K7K7K7K7K;K;O%O%O%O%O%O%O)O)O%O%O%O%O%P<P;P;O%O%O%O%O%P/P1P1O%O%O%O%O%P/P1P1",
 	}))
 local function kpk(b)
-	if b.phase ~= 0 then return end
-	local pawn
-	for i = 31, 88 do if b[i] == 1 or b[i] == -1 then if pawn then return end pawn = i end end
-	if not pawn then return 0 end
-	local s = b[pawn] local reflect = pawn % 10 >= 5
+	if b.phase ~= 0 then return end local pawn for i = 31, 88 do if b[i] == 1 or b[i] == -1 then if pawn then return end pawn = i end end
+	if not pawn then return 0 end local s = b[pawn] local reflect = pawn % 10 >= 5
 	local function cell(i) local r = F(i / 10) - 2 local f = i % 10 - 1 return (s == 1 and r or 7 - r) * 8 + (reflect and 7 - f or f) end
 	local p = cell(pawn) local x = cell(s == 1 and b.wk or b.bk) local y = cell(s == 1 and b.bk or b.wk)
 	local index = (((F(p / 8) - 1) * 4 + p % 8) * 2 + (s == b.s and 0 or 1)) * 512 + x * 8 + F(y / 8)
 	local i, j = string.byte(kpkIndex, index * 2 + 1, index * 2 + 2)
-	local d = string.byte(kpkRows, ((i - 35) * 56 + j - 35) * 8 + y % 8 + 1) - 48
-	if d == 0 then return 0 end
+	local d = string.byte(kpkRows, ((i - 35) * 56 + j - 35) * 8 + y % 8 + 1) - 48 if d == 0 then return 0 end
 	return (826 - d) * s * b.s
 end
-local majorProbe
-do
+local majorProbe do
 	local data = table.concat({
 		"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000O0O0G0G0G0E0000NOFODOFKDKDI@?0OLONOHOJOHOHM>A0MLONONONOLOFM@?0MJONONONOJOHM>A0KJONONOLOJOFK@?0KHOLOLOLOJMFK>A0IHMHMHMFMHMDK000000000M0G0G0E000000L0FOFMDKDI@GFC0ONOLOJOHOHMBGBG0ONONONOLOFM@EDC0ONONONOJOHMBEBE0ONONOLOJOFK@CBC0OLONOLOJMFKBCBC0MLOHOHOHMDK00000000000K0G0E0000J000J0FODKDI@IDKJK0ONOJOHOHMBIHKFK0ONONOLOFM@IDIHI0ONONOJOHMBGFIFI0ONOLOJOFK@GDGFG0ONOLOJMFKBEDGDG0OLOHOHMDK00000O0000000M0I0000HON000L0HMFM@IDMLOLO0OJMLMHMBIHMLMLM0MLMLMFM@IDMJMLM0MJMJMHMBGFKJMJM0MLKJMFK@GDKHKJK0MJMJMFKBEDIHKHK0MLKHMDK00000I0M0000000K0000HMHOL000J0FK@IDMLOLONO0OJKHKBIHMLONONO0OHKFK@IDMJONONO0OHIHIBGFKJONONO0OHIFI@GDKHOLONO0OHIFIBEDIHMHOLO0OHIDI00000G0I0M0000000000FMFMHOL000F0@IDMLOLOLONO0ODGBIHMLONONONO0OFE@IDMJONONONO0ODGBGFKJONONOLO0ODE@GDKHOLOLONO0OBEBEDIFMHMHOLO0ODC00000G0G0G0K00000000FMFMFKFMJ000@IDMLOJOJOJOLO0MBIHMLONONONOLO0M@IDMJONONONOJO0MBGFKJONONOLOJO0K@GDKHOLOLOLOJM0KBEDIFMHMFMHMJM0K",
 		"0000@?>A@?>A@?>A00000O0M0M0K0K0I0ONOLOLOJOJOHOHM0OFONONONONOLOHM0GDOHONONONOLOHM0GFKJONONOLOLOFM0GDKHOLOJOJOJMHM0EDIHMFMHMFKFKDK0000@?>A@?>A@?>A00000Q0Q0O0K0K0I@?0QPQNQHQJQHOHM>A0QNQPQPQNQLOHM@?0OHQPQPQNQLOHM>A0KJQNQNQNQLOFM@?0KHOLOLOLOLOHM>A0IHMHMHMFMHMFM000000>0>?>?>?>?000000000Q0M0K0I@ED000P0LQJQHOHMBEBE0QPQPQNQLOHM@EDC0QPQPQNQLOHMBEBE0QNQNQNQLOFM@CBC0OLONOLOLOHMBCBC0MLOHOHOHMFM0000@000@0>A>?>?00000000000Q0K0I@KJML000P0JQHOHMBKFMFM0QNQNQLOHM@GDIHG0ONONOLOHMBGFIFI0ONONOLOFM@GDGFG0ONOLOLOHMBEDGDG0OLOHOHMFM0000@CB000@0@A>A00000Q0000000O0M@ONOLQP000N0LOJMBOFONQNQ0QLOLOHM@GDOHOLO0OLMLMHMBGFKJMJM0MLMLMFM@GDKHKJK0MLMLMHMBEDIHKHK0MLMHMFM0000@A@A@000@0@A00000M0Q0000000K@MLOLQLQP000J0JKBMFONQPQPQ0QJKHK@GDOHQPQPQ0QJKHKBGFKJQNQNQ0QJKFK@GDKHOLONO0OHKHKBEDIHMHOLO0OHIFI0000@A@A@A@000@000000M0M0Q000000@MLOLOLQLQP000F0BMFONQNQPQNQ0QFG@GDOHQPQPQNQ0ODGBGFKJQNQNQNQ0OFE@GDKHOLOLONO0ODGBEDIFMHMHOLO0ODE0000@A@A@A@A@00000000M0M0K0O0000@KJOLOJQJQJQN000BKFONQNQPQNQLO0O@GDOHQPQPQNQLO0MBGFKJQNQNQNQLO0M@GDKHOLOLOLOLO0MBEDIFMHMFMHMJM0M",
@@ -987,16 +1067,14 @@ do
 	})
 	function majorProbe(b, n)
 		if b.white ~= 0 or b.black ~= 0 or (b.phase ~= 510 and b.phase ~= 950) then return end
-		local q = b.phase == 950 local p, s = next(q and b.queens or b.rooks)
-		if not p then return end
+		local q = b.phase == 950 local p, s = next(q and b.queens or b.rooks) if not p then return end
 		local a = s == 1 and b.wk or b.bk local z = s == 1 and b.bk or b.wk
 		if not q and not b[-a] and not b[-p] and a == (s == 1 and 25 or 95) and (p == a + 3 or p == a - 4) then return end
 		local fx, fy = a % 10 > 4, a >= 60 local x, y = a % 10 - 1, F(a / 10) - 2 if fx then x = 7 - x end
 		if fy then y = 7 - y end local swap = x > y if swap then x, y = y, x end
 		local function code(i) local f, r = i % 10 - 1, F(i / 10) - 2 if fx then f = 7 - f end if fy then r = 7 - r end return swap and f * 8 + r or r * 8 + f end
 		local index = (((q and 10 or 0) + y * (y + 1) / 2 + x) * 64 + code(p)) * 128 + 2 * code(z) + (s == b.s and 1 or 2)
-		local d = data:byte(index) - 49
-		if d < 0 or d > 0 and (b.half or 0) + d > 100 then return 0 end
+		local d = data:byte(index) - 49 if d < 0 or d > 0 and (b.half or 0) + d > 100 then return 0 end
 		return s * b.s * (100000 - n - d)
 	end
 end
@@ -1010,14 +1088,11 @@ local function evaluateRaw(b, ctx)
 		for _, q in ipairs(pawns.passed) do
 			local s = b[q] local rank = advance[s * q]
 			if rank >= 5 and b[q + 10 * s] == 0 then
-				local bonus = (rank - 4) ^ 2 * 13
-				if b[q - 10 * s - 1] == s or b[q - 10 * s + 1] == s then bonus = bonus + 18 end
-				val = val + bonus * s
+				local bonus = (rank - 4) ^ 2 * 13 if b[q - 10 * s - 1] == s or b[q - 10 * s + 1] == s then bonus = bonus + 18 end val = val + bonus * s
 			end
 		end
 	end
-	if b.wb >= 2 then val = val + 32 end
-	if b.bb >= 2 then val = val - 32 end
+	if b.wb >= 2 then val = val + 32 end if b.bb >= 2 then val = val - 32 end
 	for i, s in pairs(b.rooks) do
 		local f = s * (i % 10)
 		if not pawns.count[f] then val = val + s * (pawns.count[-f] and 15 or 28) if A(i % 10 - (s == 1 and b.bk or b.wk) % 10) <= 1 then val = val + s * 13 end end
@@ -1025,13 +1100,11 @@ local function evaluateRaw(b, ctx)
 	for q, s in pairs(b.queens) do
 		local h = s == 1 and b.bk or b.wk local d = distance[h][q]
 		if d <= 4 then
-			local danger = (5 - d) * 7 local front = h - 10 * s
-			if b[front] ~= -s then danger = danger + 8 end
+			local danger = (5 - d) * 7 local front = h - 10 * s if b[front] ~= -s then danger = danger + 8 end
 			if d <= 3 then
 				for target = front - 1, front + 1 do
 					if b[target] and step[q][target] then
-						local dir = step[q][target] local j = q + dir
-						while j ~= target and b[j] == 0 do j = j + dir end
+						local dir = step[q][target] local j = q + dir while j ~= target and b[j] == 0 do j = j + dir end
 						if j == target and b[target] * s <= 0 then danger = danger + 9 end
 					end
 				end
@@ -1045,14 +1118,10 @@ local function evaluateRaw(b, ctx)
 		if b.bk > 90 and (b.bk <= 93 or b.bk >= 97) then val = val - cover(b, b.bk, -1) end
 	end
 	for _, i in ipairs(centralSquares) do
-		local p = b[i]
-		if p == 1 or p == -1 then val = val + p * (8 + advance[p * i] * 2) * (1 - eg * 0.5) end
+		local p = b[i] if p == 1 or p == -1 then val = val + p * (8 + advance[p * i] * 2) * (1 - eg * 0.5) end
 		if p == 2 or p == -2 then
-			local side = p > 0 and 1 or -1
-			if
-				(b[i - 10 * side - 1] == side or b[i - 10 * side + 1] == side)
-				and b[i + 10 * side - 1] ~= -side
-				and b[i + 10 * side + 1] ~= -side
+			local side = p > 0 and 1 or -1 if
+				(b[i - 10 * side - 1] == side or b[i - 10 * side + 1] == side) and b[i + 10 * side - 1] ~= -side and b[i + 10 * side + 1] ~= -side
 			then
 				val = val + side * 14
 			end
@@ -1062,9 +1131,7 @@ local function evaluateRaw(b, ctx)
 		if eg > 0.25 then
 			for _, q in ipairs(pawns.passed) do
 				if i % 10 == q % 10 and (q - i) * b[q] > 0 then
-					local j = i + 10 * b[q]
-					while b[j] == 0 do j = j + 10 * b[q] end
-					if j == q then val = val + side * eg * (side == b[q] and 18 or 23) end
+					local j = i + 10 * b[q] while b[j] == 0 do j = j + 10 * b[q] end if j == q then val = val + side * eg * (side == b[q] and 18 or 23) end
 				end
 			end
 		end
@@ -1078,50 +1145,22 @@ local function evaluateRaw(b, ctx)
 	if b[34] == 1 and b[44] == 3 or b[35] == 1 and b[45] == 3 then val = val - 24 end
 	if b[84] == -1 and b[74] == -3 or b[85] == -1 and b[75] == -3 then val = val + 24 end
 	if b.phase > 4500 then
-		if b[25] == 6 and b[-25] then val = val - 24 end
-		if b[95] == -6 and b[-95] then val = val + 24 end
-		if b[23] == 3 then val = val - 9 end
-		if b[26] == 3 then val = val - 9 end
-		if b[93] == -3 then val = val + 9 end
-		if b[96] == -3 then val = val + 9 end
-		if b[22] == 2 then val = val - 10 end
-		if b[27] == 2 then val = val - 10 end
-		if b[92] == -2 then val = val + 10 end
+		if b[25] == 6 and b[-25] then val = val - 24 end if b[95] == -6 and b[-95] then val = val + 24 end if b[23] == 3 then val = val - 9 end
+		if b[26] == 3 then val = val - 9 end if b[93] == -3 then val = val + 9 end if b[96] == -3 then val = val + 9 end
+		if b[22] == 2 then val = val - 10 end if b[27] == 2 then val = val - 10 end if b[92] == -2 then val = val + 10 end
 		if b[97] == -2 then val = val + 10 end
 	end
 	if b.phase > 0 and b.acc1 then val = val + residual(b) * math.min(1, b.phase / 1700) end
 	return F(val * b.s + 0.5) + (b.phase >= 1750 and 25 or b.phase > 1500 and 9 or 0)
 end
-local trainedWeights = { 0, 0, 0, 0 }
-local function learningFeatures(b)
-	local x = { 0, 0, 0, 0 }
-	for _, i in ipairs(S) do
-		local p = b[i] local t = A(p)
-		if t > 0 then
-			local s = p > 0 and 1 or -1 local f = i % 10 local r = F(i / 10) - 1 local center = (7 - A(f - 4.5) - A(r - 4.5)) / 7
-			if t == 1 then
-				x[1] = x[1] + s * center x[2] = x[2] + s * ((s == 1 and r or 9 - r) - 2) / 6
-			elseif t == 2 or t == 3 then
-				x[3] = x[3] + s * center
-			elseif t == 6 then x[4] = x[4] + s * center end
-		end
-	end
-	return x
-end
-local function evaluate(b, ctx)
-	if not ctx then return evaluateRaw(b, ctx) end
+local function evaluate(b, ctx,beta,cheap)
+	if not ctx then return evaluateRaw(b,ctx)+b.s*Brain.score(b,Brain.useExperience and Brain.delta or Brain.baseWeights) end
 	local k = b.hash or boardHash(b) local rights = (b[-25] and 1 or 0) + (b[-95] and 2 or 0)
 	local slot = (k % 8192 + rights * 257 + (b.s == 1 and 0 or 4096)) % 8192 local row = ctx.evalCache[slot]
-	if row and row.k == k and row.s == b.s and row.rights == rights then return row.v end
-	local v = evaluateRaw(b, ctx)
-	if
-		ctx.learnWeights
-		and (ctx.learnWeights[1] ~= 0 or ctx.learnWeights[2] ~= 0 or ctx.learnWeights[3] ~= 0 or ctx.learnWeights[4] ~= 0)
-		and b.phase ~= 0
-		and A(v) < 90000
-	then
-		local x = learningFeatures(b) for j = 1, 4 do v = v + b.s * x[j] * ctx.learnWeights[j] end
-	end
+	if row and row.k == k and row.s == b.s and row.rights == rights then return row.v end local v = evaluateRaw(b, ctx)
+	if b.phase>=1200 then
+	if cheap and beta and (v>beta+28 or v<beta-50) then return v end if beta and v-85>=beta then ctx.lazy=(ctx.lazy or 0)+1 return v-85 end
+	v=F(v+b.s*Brain.score(b,ctx.learnWeights)+.5) end
 	row = row or {} row.k, row.s, row.v, row.rights = k, b.s, v, rights ctx.evalCache[slot] = row
 	return v
 end
@@ -1145,24 +1184,20 @@ local function features(b, u, full)
 	f.retreat = (j - i) * b.s < 0 f.trade = takes and A(b[j]) == p f.kingMove = p == 6 and not f.castle
 	if full then
 		local c = play(b, u) f.checks = hit(c, king(c), -c.s) f.escape = hit(b, i, -b.s) and not hit(c, j, -b.s)
-		f.risk = p ~= 6 and hit(c, j, -b.s) and not hit(c, j, b.s) and (V[A(b[j])] or 0) < V[p]
-		if p == 1 then f.fork = fork(b, b.s, p, j) end
+		f.risk = p ~= 6 and hit(c, j, -b.s) and not hit(c, j, b.s) and (V[A(b[j])] or 0) < V[p] if p == 1 then f.fork = fork(b, b.s, p, j) end
 		if p == 2 then
-			local important = 0
-			for _, d in ipairs(N) do local x = c[j + d] if x and x * b.s <= -4 then important = important + 1 end end
+			local important = 0 for _, d in ipairs(N) do local x = c[j + d] if x and x * b.s <= -4 then important = important + 1 end end
 			f.fork = important >= 2
 		end
 	end
 	return f
 end
 local function bias(t, name)
-	local weight = t.masses[name] or 0
-	if weight < 1.6 then return 0 end
+	local weight = t.masses[name] or 0 if weight < 1.6 then return 0 end
 	return ((t.events[name] or 0) - (t.available[name] or 0)) / (weight + 2)
 end
 local function pattern(t)
-	if t.windows < 6 then return 0.38 end
-	local lift = (t.success - t.expected) / math.max(1, t.weight)
+	if t.windows < 6 then return 0.38 end local lift = (t.success - t.expected) / math.max(1, t.weight)
 	return math.max(0.06, math.min(1, 0.24 + 2.5 * lift))
 end
 local function routeKey(b, u)
@@ -1171,15 +1206,12 @@ local function routeKey(b, u)
 end
 local function replyType(b) return (b.prevPiece or 0) * 100 + (b.prevTake and 10 or 0) + (hit(b, king(b), -b.s) and 1 or 0) end
 local function learned(t, b, f)
-	local row = t.conditional[replyType(b)]
-	if not row or row.n < 1.6 then return 0 end
-	local sum = 0
+	local row = t.conditional[replyType(b)] if not row or row.n < 1.6 then return 0 end local sum = 0
 	for name, z in pairs(row) do if name ~= "n" and f[name] then sum = sum + z end end
 	return math.max(-24, math.min(24, sum * 30 / (row.n + 2)))
 end
 local function prior(t, b, u, full, observed)
-	if t.n < 3 then return 0 end
-	local f = observed or features(b, u, full) local p, j = A(b[u[1]]), u[2] % 10
+	if t.n < 3 then return 0 end local f = observed or features(b, u, full) local p, j = A(b[u[1]]), u[2] % 10
 	local v = (16 * (t.kind[p] or 0) + 12 * (t.file[j] or 0)) / t.early
 	for name, yes in pairs(f) do if yes then v = v + 55 * bias(t, name) end end
 	if full then v = v + learned(t, b, f) end local response = t.reply[(b.prevPiece or 0) * 10 + p] or 0
@@ -1189,43 +1221,25 @@ local function prior(t, b, u, full, observed)
 	local urgency = timing and timing.n >= 2 and math.max(0, 8 - timing.mean * 2) or 0
 	return F(pattern(t) * (v + math.min(12, response * 4) + math.min(30, route * 10) + urgency) + 0.5)
 end
-local Adapt = {}
-do
+local Adapt = {} do
 	local function vector(b, m, f)
 		local p = A(b[m[1]]) local x = { p, 10 + m[2] % 10, 20 + 10 * (b.prevPiece or 0) + p }
-		if f.takes then x[#x + 1] = 101 x[#x + 1] = 110 + A(b[m[2]]) end
-		if f.checks then x[#x + 1] = 102 end
-		if f.recapture then x[#x + 1] = 103 end
-		if f.escape then x[#x + 1] = 104 end
-		if f.risk then x[#x + 1] = 105 end
-		if f.retreat then x[#x + 1] = 106 end
-		if f.center then x[#x + 1] = 107 end
-		if f.develop then x[#x + 1] = 108 end
-		if f.castle then x[#x + 1] = 109 end
-		if f.fork then x[#x + 1] = 117 end
-		if f.trade then x[#x + 1] = 118 end
-		if f.passedPush then x[#x + 1] = 119 end
-		if f.advance then x[#x + 1] = 120 end
-		x[#x + 1] = 200 + p * 100 + m[2]
+		if f.takes then x[#x + 1] = 101 x[#x + 1] = 110 + A(b[m[2]]) end if f.checks then x[#x + 1] = 102 end if f.recapture then x[#x + 1] = 103 end
+		if f.escape then x[#x + 1] = 104 end if f.risk then x[#x + 1] = 105 end if f.retreat then x[#x + 1] = 106 end
+		if f.center then x[#x + 1] = 107 end if f.develop then x[#x + 1] = 108 end if f.castle then x[#x + 1] = 109 end
+		if f.fork then x[#x + 1] = 117 end if f.trade then x[#x + 1] = 118 end if f.passedPush then x[#x + 1] = 119 end
+		if f.advance then x[#x + 1] = 120 end x[#x + 1] = 200 + p * 100 + m[2]
 		return x
 	end
 	local function distribution(t, b, options)
 		local out, total, base = {}, 0, 0 local known = t.memory[positionKey(b)]
 		for i, m in ipairs(options) do
 			local f = features(b, m, true) local x = vector(b, m, f) local p = A(b[m[1]]) local v = (f.takes and 1.15 or 0)
-				+ (f.recapture and 1.25 or 0)
-				+ (f.escape and 1.15 or 0)
-				+ (f.checks and 1.05 or 0)
-				+ (f.castle and 1.4 or 0)
-				+ (f.develop and 0.55 or 0)
-				+ (f.fork and 1.1 or 0)
-				+ (f.risk and -2.6 or 0)
-				+ (f.center and 0.25 or 0)
-				+ (m[3] == 5 and 3 or 0)
+				+ (f.recapture and 1.25 or 0) + (f.escape and 1.15 or 0) + (f.checks and 1.05 or 0)
+				+ (f.castle and 1.4 or 0) + (f.develop and 0.55 or 0) + (f.fork and 1.1 or 0)
+				+ (f.risk and -2.6 or 0) + (f.center and 0.25 or 0) + (m[3] == 5 and 3 or 0)
 				+ (f.takes and math.min(1.7, (V[A(b[m[2]])] or 0) / 350) or 0)
-			local raw = math.exp(v) local word = uci(m)
-			for _, j in ipairs(x) do v = v + (t.weights[j] or 0) end
-			if known == word then v = v + 1.6 end
+			local raw = math.exp(v) local word = uci(m) for _, j in ipairs(x) do v = v + (t.weights[j] or 0) end if known == word then v = v + 1.6 end
 			local z = math.exp(math.max(-10, math.min(10, v))) out[i] = { m = m, u = word, x = x, f = f, p = z, base = raw } total = total + z
 			base = base + raw
 		end
@@ -1235,14 +1249,11 @@ do
 	end
 	function Adapt.predict(t, b) return distribution(t, b, moves(b)) end
 	function Adapt.learn(t, b, m, options)
-		local out = distribution(t, b, options) local word = uci(m)
-		local chosen, rank
-		for i, q in ipairs(out) do if q.u == word then chosen = q rank = i break end end
-		if not chosen then return end
+		local out = distribution(t, b, options) local word = uci(m) local chosen, rank
+		for i, q in ipairs(out) do if q.u == word then chosen = q rank = i break end end if not chosen then return end
 		if #out > 1 then
 			if #out > 3 then t.trials = t.trials + 1 if rank <= 3 then t.hits = t.hits + 1 end t.lift = 0.87 * t.lift + 0.13 * math.log(chosen.p / chosen.base) end
-			local eta = t.trials <= 12 and 0.29 or 0.19
-			for id, v in pairs(t.weights) do t.weights[id] = v * 0.968 end
+			local eta = t.trials <= 12 and 0.29 or 0.19 for id, v in pairs(t.weights) do t.weights[id] = v * 0.968 end
 			for _, q in ipairs(out) do
 				local diff = eta * ((q == chosen and 1 or 0) - q.p)
 				for _, id in ipairs(q.x) do t.weights[id] = math.max(-1.6, math.min(1.6, (t.weights[id] or 0) + diff)) end
@@ -1252,20 +1263,16 @@ do
 		return out, chosen.f
 	end
 	function Adapt.record(t, b, c)
-		local k = positionKey(b)
-		if t.lastObserved ~= k then t.seen[k] = (t.seen[k] or 0) + 1 end
+		local k = positionKey(b) if t.lastObserved ~= k then t.seen[k] = (t.seen[k] or 0) + 1 end
 		local h = positionKey(c) t.seen[h] = (t.seen[h] or 0) + 1 t.lastObserved = h
 	end
 	function Adapt.confidence(t) return math.min(1, t.trials / 7) * math.max(0.08, math.min(1, 0.52 + t.lift * 1.6)) end
 end
 local function observe(t, b, m, seconds)
-	local options = moves(b) local choices, picked = Adapt.learn(t, b, m, options)
-	if not choices then return false end
-	Adapt.record(t, b, play(b, m))
-	local available = {} local chosen = prior(t, b, m, true, picked) local better, ties = 0, 0
+	local options = moves(b) local choices, picked = Adapt.learn(t, b, m, options) if not choices then return false end
+	Adapt.record(t, b, play(b, m)) local available = {} local chosen = prior(t, b, m, true, picked) local better, ties = 0, 0
 	for _, candidate in ipairs(choices) do
-		local u, desc = candidate.m, candidate.f
-		for name, yes in pairs(desc) do if yes then available[name] = (available[name] or 0) + 1 end end
+		local u, desc = candidate.m, candidate.f for name, yes in pairs(desc) do if yes then available[name] = (available[name] or 0) + 1 end end
 		if t.n >= 3 then local v = prior(t, b, u, true, desc) if v > chosen then better = better + 1 elseif v == chosen then ties = ties + 1 end end
 	end
 	local count = #options
@@ -1281,8 +1288,7 @@ local function observe(t, b, m, seconds)
 	end
 	local p, f = A(b[m[1]]), m[2] % 10 t.context = t.context or {}
 	for k, v in pairs(t.context) do t.context[k] = v * 0.94 if t.context[k] < 0.02 then t.context[k] = nil end end
-	local stage = (b.ply or 0) < 20 and 1 or 2 local ck = tostring(stage) .. ":" .. p .. ":" .. f
-	t.context[ck] = (t.context[ck] or 0) + 1
+	local stage = (b.ply or 0) < 20 and 1 or 2 local ck = tostring(stage) .. ":" .. p .. ":" .. f t.context[ck] = (t.context[ck] or 0) + 1
 	for k, v in pairs(t.routes) do t.routes[k] = v * 0.94 if t.routes[k] < 0.03 then t.routes[k] = nil t.timing[k] = nil end end
 	local rk = routeKey(b, m) t.routes[rk] = (t.routes[rk] or 0) + 1
 	if type(seconds) == "number" and seconds >= 0 and seconds < 3600 then
@@ -1298,28 +1304,21 @@ local function observe(t, b, m, seconds)
 			t.masses[name] = (t.masses[name] or 0) + 1
 		end
 	end
-	t.kind[p] = (t.kind[p] or 0) + 1 t.file[f] = (t.file[f] or 0) + 1 local k = (b.prevPiece or 0) * 10 + p
-	t.reply[k] = (t.reply[k] or 0) + 1
+	t.kind[p] = (t.kind[p] or 0) + 1 t.file[f] = (t.file[f] or 0) + 1 local k = (b.prevPiece or 0) * 10 + p t.reply[k] = (t.reply[k] or 0) + 1
 end
 local function style(t)
-	if t.n < 3 then return "Наблюдаю", 0 end
-	if t.windows >= 8 and pattern(t) < 0.19 then return "Мало закономерностей", 1 end
+	if t.n < 3 then return "Наблюдаю", 0 end if t.windows >= 8 and pattern(t) < 0.19 then return "Мало закономерностей", 1 end
 	if t.checks / t.early >= 0.2 or bias(t, "checks") > 0.20 then return "Частые шахи", 2 end
-	if bias(t, "fork") > 0.18 then return "Вилки конём", 2 end
-	if bias(t, "recapture") > 0.26 then return "Ответные взятия", 1 end
-	if t.takes / t.early >= 0.38 then return "Частые взятия", 1 end
-	if bias(t, "risk") > 0.2 then return "Игра с риском", 1 end
+	if bias(t, "fork") > 0.18 then return "Вилки конём", 2 end if bias(t, "recapture") > 0.26 then return "Ответные взятия", 1 end
+	if t.takes / t.early >= 0.38 then return "Частые взятия", 1 end if bias(t, "risk") > 0.2 then return "Игра с риском", 1 end
 	if t.n >= 6 and bias(t, "advance") > 0.18 and bias(t, "checks") > 0.04 then return "Агрессивная игра", 2 end
 	if t.n >= 6 and bias(t, "retreat") > 0.2 and bias(t, "takes") < 0 then return "Пассивная игра", 0 end
-	if bias(t, "escape") > 0.26 then return "Оборона", 0 end
-	if bias(t, "kingside") > 0.2 then return "Королевский фланг", 1 end
-	if bias(t, "queenside") > 0.2 then return "Ферзевый фланг", 1 end
-	if (t.kind[1] or 0) / t.early > 0.6 then return "Игра пешками", 0 end
+	if bias(t, "escape") > 0.26 then return "Оборона", 0 end if bias(t, "kingside") > 0.2 then return "Королевский фланг", 1 end
+	if bias(t, "queenside") > 0.2 then return "Ферзевый фланг", 1 end if (t.kind[1] or 0) / t.early > 0.6 then return "Игра пешками", 0 end
 	return "Смешанная игра", 0
 end
 local function epKey(b)
-	local j = b.e
-	if j == 0 then return 0 end
+	local j = b.e if j == 0 then return 0 end
 	local s = b.s local y = j - 10 * s for i = y - 1, y + 1, 2 do
 		if b[i] == s then local h = king(b) b[i], b[y], b[j] = 0, 0, s local legal = not hit(b, h, -s) b[i], b[y], b[j] = s, -s, 0 if legal then return j end end
 	end
@@ -1333,28 +1332,22 @@ local function fastKey(b)
 	return ((b.hash or boardHash(b)) + stateHash[1 + rights + 16 * ep + 1600 * (b.s == 1 and 1 or 0)]) % HASHMOD
 end
 local function key(b)
-	if b.phase ~= nil then return fastKey(b) end
-	for _, i in ipairs(S) do local p = A(b[i]) if p > 1 and p < 6 then return fastKey(b) end end
+	if b.phase ~= nil then return fastKey(b) end for _, i in ipairs(S) do local p = A(b[i]) if p > 1 and p < 6 then return fastKey(b) end end
 	return fastKey(prepare(b))
 end
 local function phase(b)
 	local material, minor, home = 0, 0, 0
 	for _, i in ipairs(S) do
-		local p = A(b[i])
-		if p > 1 then material = material + V[p] end
-		if p == 2 or p == 3 then minor = minor + 1 end
+		local p = A(b[i]) if p > 1 then material = material + V[p] end if p == 2 or p == 3 then minor = minor + 1 end
 		if (i < 30 and b[i] > 0 or i > 90 and b[i] < 0) and (p == 2 or p == 3) then home = home + 1 end
 	end
-	if material <= 2600 then return "Эндшпиль" end
-	if (b.ply or 0) < 22 and home >= 3 and minor >= 6 then return "Дебют" end
+	if material <= 2600 then return "Эндшпиль" end if (b.ply or 0) < 22 and home >= 3 and minor >= 6 then return "Дебют" end
 	return "Миттельшпиль"
 end
 local function dead(b)
 	local minors, color, knights = 0, nil, 0
 	for _, i in ipairs(S) do
-		local p = A(b[i])
-		if p == 1 or p == 4 or p == 5 then return false end
-		if p == 2 then knights = knights + 1 minors = minors + 1 end
+		local p = A(b[i]) if p == 1 or p == 4 or p == 5 then return false end if p == 2 then knights = knights + 1 minors = minors + 1 end
 		if p == 3 then local c = (i % 10 + F(i / 10)) % 2 if color and color ~= c then return false end color = c minors = minors + 1 end
 	end
 	return minors <= 1 or knights == 0
@@ -1362,39 +1355,35 @@ end
 local MAX_PLY = 96
 local function cache()
 	return {
-		captures = {}, refute = {}, pass = 0, prob = 0, multi = 0, iid = 0, buffers = {}, singular = 0, learnWeights = trainedWeights, tt = {},
+		captures = {}, refute = {}, pass = 0, prob = 0, multi = 0, iid = 0, buffers = {}, singular = 0, learnWeights = Brain.useExperience and Brain.delta or Brain.baseWeights,prevent={},draw=0, tt = {},
 		evalCache = {}, tendency = {}, qcache = {}, ring = {}, slot = 1, count = 0, kill = {}, kill2 = {}, history = {}, continuation = {},
-		continuationKeys = {}, correction = {}, reply = {}, pawns = {}, pawnHits = 0, hits = 0, nodes = 0, peak = 0, cuts = 0, pruned = 0,
+		continuationKeys = {}, correction = {}, reply = {}, pawns = {}, weak={}, pawnHits = 0, hits = 0, nodes = 0, peak = 0, cuts = 0, pruned = 0,
 		reduced = 0, path = {}, previous = {}, repeatCount = 0, rootScores = {},
 	}
 end
-local function remember(ctx, k, entry)
+local function remember(ctx,k,half,depth,value,id,flag)
+	local entry=ctx.tt[k]
 	if not ctx.tt[k] then
 		local index = ctx.slot local expired = ctx.ring[index]
 		if expired then
-			local j = index % 24000 + 1 local x, y = ctx.tt[expired], ctx.tt[ctx.ring[j]]
-			if
-				x
-				and y
-				and x.depth + (x.flag == 0 and 2 or 0) - math.min(8, ctx.pass - x.age)
+			local j = index % 24000 + 1 local x, y = ctx.tt[expired], ctx.tt[ctx.ring[j]] if
+				x and y and x.depth + (x.flag == 0 and 2 or 0) - math.min(8, ctx.pass - x.age)
 					> y.depth + (y.flag == 0 and 2 or 0) - math.min(8, ctx.pass - y.age)
 			then
 				ctx.ring[j], expired = expired, ctx.ring[j]
 			end
 		end
-		if expired then ctx.tt[expired] = nil else ctx.count = ctx.count + 1 end ctx.ring[index] = k ctx.slot = index % 24000 + 1
+		if expired then entry=ctx.tt[expired] ctx.tt[expired] = nil else ctx.count = ctx.count + 1 end ctx.ring[index] = k ctx.slot = index % 24000 + 1
 	end
-	entry.age = ctx.pass ctx.tt[k] = entry
+	entry=entry or {} entry.age,entry.half,entry.depth,entry.v,entry.id,entry.flag=ctx.pass,half,depth,value,id,flag ctx.tt[k]=entry
 end
 local function metrics(ctx)
 	ctx.prob = 0 ctx.multi = 0 ctx.iid = 0 ctx.auditNodes = 0 ctx.risk = 0 ctx.refutation = nil
 	ctx.pass = (ctx.pass or 0) + 1 ctx.singular = 0 ctx.nodes = 0 ctx.peak = 0 ctx.cuts = 0 ctx.pruned = 0
-	ctx.reduced = 0 ctx.hits = 0 ctx.pawnHits = 0 ctx.repeatCount = 0 ctx.tendency = {} ctx.rootScores = {}
-	ctx.path = {} ctx.previous = {}
+	ctx.reduced = 0 ctx.hits = 0 ctx.pawnHits = 0 ctx.repeatCount = 0 ctx.tendency = {} ctx.rootScores = {} ctx.path = {} ctx.previous = {}
 end
 local function shift(b, x, i, j)
-	if A(x) == 6 then return end
-	b.base = b.base + pst[x][j] - pst[x][i]
+	if A(x) == 6 then return end b.base = b.base + pst[x][j] - pst[x][i]
 	if x == 1 then
 		b.white = b.white - bits[i] + bits[j]
 	elseif x == -1 then
@@ -1407,14 +1396,12 @@ local function apply(b, m)
 	local i, j, s = m[1], m[2], b.s local x = b[i] m.prev, m.take, m.piece = b.prevTo, b.prevTake, b.prevPiece
 	m.half = b.half b.half = (x == s or b[j] ~= 0) and 0 or (b.half or 0) + 1 m.ply = b.ply
 	b.ply = (b.ply or 0) + 1 b.prevTo = j b.prevTake = b[j] ~= 0 or x == s and j == b.e
-	b.prevPiece = A(x) m.x, m.y, m.ep, m.left, m.right = x, b[j], b.e, b[-i], b[-j] m.hash = b.hash
+	b.prevPiece = A(x) m.x, m.y, m.ep, m.left, m.right = x, b[j], b.e, b[-i], b[-j] m.hash = b.hash if b.bb64 then Brain.change(b,m,1) end
 	if b.units then
 		local index = b.index
 		if b.prevTake then
 			local q = m.y ~= 0 and j or j - 10 * s local other = b.units[-s] local last = other[#other]
-			m.removed = index[q] other[m.removed] = last index[last] = m.removed
-			other[#other] = nil
-			index[q] = nil
+			m.removed = index[q] other[m.removed] = last index[last] = m.removed other[#other] = nil index[q] = nil
 		end
 		local own = b.units[s] local slot = index[i] own[slot] = j index[j], index[i] = slot, nil
 		if x == s * 6 and A(i - j) == 2 then local a, z = j > i and i + 3 or i - 4, (i + j) / 2 own[index[a]] = z index[z], index[a] = index[a], nil end
@@ -1429,8 +1416,7 @@ local function apply(b, m)
 			b.acc2 = b.acc2 + net2[4 * s][k] - net2[4 * s][r]
 		end
 		local delta = pieceHash[m[3] and s * m[3] or x][j] - pieceHash[x][i] local h = (b.hash + delta) % hashMod
-		if m.y ~= 0 then h = (h - pieceHash[m.y][j]) % hashMod end
-		if x == s and j == m.ep then h = (h - pieceHash[-s][j - 10 * s]) % hashMod end
+		if m.y ~= 0 then h = (h - pieceHash[m.y][j]) % hashMod end if x == s and j == m.ep then h = (h - pieceHash[-s][j - 10 * s]) % hashMod end
 		if x == 6 * s and A(i - j) == 2 then h = (h - pieceHash[4 * s][j > i and i + 3 or i - 4] + pieceHash[4 * s][(i + j) / 2]) % hashMod end
 		b.hash = h
 	end
@@ -1439,41 +1425,35 @@ local function apply(b, m)
 			material(b, b[j], j, -1)
 		elseif x == s and j == m.ep then material(b, -s, j - 10 * s, -1) end
 		if m[3] then
-			material(b, x, i, -1)
-			material(b, s * m[3], j, 1)
+			material(b, x, i, -1) material(b, s * m[3], j, 1)
 		elseif x == 6 * s and A(i - j) == 2 then shift(b, 4 * s, j > i and i + 3 or i - 4, (i + j) / 2) else shift(b, x, i, j) end
 	end
-	b.e = 0 b[i] = 0 b[j] = m[3] and s * m[3] or x
-	if i == 25 or i == 95 or i == 21 or i == 28 or i == 91 or i == 98 then b[-i] = true end
+	b.e = 0 b[i] = 0 b[j] = m[3] and s * m[3] or x if i == 25 or i == 95 or i == 21 or i == 28 or i == 91 or i == 98 then b[-i] = true end
 	if j == 21 or j == 28 or j == 91 or j == 98 then b[-j] = true end
 	if x == s then
-		if j == m.ep then b[j - 10 * s] = 0 end
-		if A(i - j) == 20 then b.e = i + 10 * s end
+		if j == m.ep then b[j - 10 * s] = 0 end if A(i - j) == 20 then b.e = i + 10 * s end
 	elseif x == 6 * s then if s == 1 then b.wk = j else b.bk = j end if A(i - j) == 2 then b[j > i and i + 3 or i - 4] = 0 b[(i + j) / 2] = 4 * s end end
 	b.s = -s
 end
 local function undo(b, m)
-	local i, j, s = m[1], m[2], -b.s
+	if b.bb64 then Brain.change(b,m,-1) end local i, j, s = m[1], m[2], -b.s
 	if b.units then
 		local index = b.index local own = b.units[s] own[index[j]] = i index[i], index[j] = index[j], nil
 		if b.prevTake then
 			local q = m.y ~= 0 and j or j - 10 * s local other = b.units[-s] local slot = m.removed local last = other[slot]
-			if last then other[#other + 1] = last index[last] = #other end
-			other[slot] = q index[q] = slot
+			if last then other[#other + 1] = last index[last] = #other end other[slot] = q index[q] = slot
 		elseif m.x == s * 6 and A(i - j) == 2 then local a, z = j > i and i + 3 or i - 4, (i + j) / 2 own[index[z]] = a index[a], index[z] = index[z], nil end
 	end
 	b.half = m.half b.hash = m.hash b.acc1 = m.a1 b.acc2 = m.a2
 	if b.base then
 		if m[3] then
-			material(b, s * m[3], j, -1)
-			material(b, m.x, i, 1)
+			material(b, s * m[3], j, -1) material(b, m.x, i, 1)
 		elseif m.x == 6 * s and A(i - j) == 2 then shift(b, 4 * s, (i + j) / 2, j > i and i + 3 or i - 4) else shift(b, m.x, j, i) end
 		if m.y ~= 0 then
 			material(b, m.y, j, 1)
 		elseif m.x == s and j == m.ep then material(b, -s, j - 10 * s, 1) end
 	end
-	b.prevTo = m.prev b.prevTake = m.take b.prevPiece = m.piece b.ply = m.ply b.s = s b.e = m.ep b[i] = m.x b[j] = m.y
-	b[-i] = m.left
+	b.prevTo = m.prev b.prevTake = m.take b.prevPiece = m.piece b.ply = m.ply b.s = s b.e = m.ep b[i] = m.x b[j] = m.y b[-i] = m.left
 	b[-j] = m.right
 	if m.x == s and j == m.ep then
 		b[j - 10 * s] = -s
@@ -1487,21 +1467,18 @@ end
 local function anyMove(b, h) return hasEasy(b, b.s, h) or moves(b, true, true, false).any end
 positionKey = key
 local function repetition(ctx, b, n, k)
-	if n == 0 then return false end
-	local played = ctx.seen and ctx.seen[k] or 0
-	if played >= 2 then return true end
+	if n == 0 then return false end local played = ctx.seen and ctx.seen[k] or 0 if played >= 2 then return true end
 	for ply = n - 2, 0, -2 do
 		if ctx.path[ply] == k then if ply ~= 0 or not ctx.seen or not ctx.seen[k] then played = played + 1 end if played >= 2 then return true end end
 	end
 	return false
 end
+-- Non-yielding SEE. A search cannot switch coroutines between clearing and restoring the board.
+local gains,removedSquares,removedPieces={},{},{}
 local function exchange(b, m)
-	local i, j, s = m[1], m[2], b.s local x, y = b[i], b[j]
-	if A(x) == 6 then return V[A(y)] or 0 end
-	local ep = x == s and j == b.e
+	local i, j, s = m[1], m[2], b.s local x, y = b[i], b[j] if A(x) == 6 then return V[A(y)] or 0 end local ep = x == s and j == b.e
 	if y == 0 and not ep and not m[3] then return 0 end
-	local take = ep and 100 or V[A(y)] or 0 local gain = { take + (m[3] and V[m[3]] - 100 or 0) } local removed = { i }
-	local pieces = { x }
+	local take = ep and 100 or V[A(y)] or 0 local gain,removed,pieces=wipe(gains),wipe(removedSquares),wipe(removedPieces) gain[1],removed[1],pieces[1]=take+(m[3] and V[m[3]]-100 or 0),i,x
 	if ep then b[j - 10 * s] = 0 end
 	b[i] = 0 local occupant = m[3] and s * m[3] or x b[j] = occupant local side = -s for n = 2, 16 do
 		local best, cost = nil, 10001
@@ -1520,38 +1497,26 @@ local function exchange(b, m)
 		for q = j - 10 * side - 1, j - 10 * side + 1, 2 do if b[q] == side then offer(q) end end
 		for _, q in ipairs(leaps[j]) do if b[q] == 2 * side then offer(q) end end
 		for k = 1, 8 do
-			local q = j + D[k] local p = b[q]
-			if p == 6 * side then offer(q) end
-			while p == 0 do q = q + D[k] p = b[q] end
+			local q = j + D[k] local p = b[q] if p == 6 * side then offer(q) end while p == 0 do q = q + D[k] p = b[q] end
 			if p == 5 * side or p == side * (k <= 4 and 3 or 4) then offer(q) end
 		end
 		if not best then break end
 		if cost == 10000 then
 			local kingPiece = b[best] b[best] = 0 local saved = b[j] b[j] = kingPiece local unsafe = hit(b, j, -side) b[j] = saved
-			b[best] = kingPiece if not unsafe then gain[n] = V[A(occupant)] - gain[n - 1] end
-			break
+			b[best] = kingPiece if not unsafe then gain[n] = V[A(occupant)] - gain[n - 1] end break
 		end
-		gain[n] = V[A(occupant)] - gain[n - 1] occupant = b[best]
-		removed[#removed + 1] = best
-		pieces[#pieces + 1] = occupant
-		b[best] = 0
-		if occupant == side and (j > 90 or j < 30) then gain[n] = gain[n] + V[5] - 100 occupant = side * 5 end
+		gain[n] = V[A(occupant)] - gain[n - 1] occupant = b[best] removed[#removed + 1] = best pieces[#pieces + 1] = occupant
+		b[best] = 0 if occupant == side and (j > 90 or j < 30) then gain[n] = gain[n] + V[5] - 100 occupant = side * 5 end
 		b[j] = occupant side = -side
 	end
-	b[j] = y
-	if ep then b[j - 10 * s] = -s end
+	b[j] = y if ep then b[j - 10 * s] = -s end
 	for n = #removed, 1, -1 do b[removed[n]] = pieces[n] end for n = #gain, 2, -1 do gain[n - 1] = -math.max(-gain[n - 1], gain[n]) end
 	return gain[1]
 end
 local function direct(b, i, j, p, h)
-	if p == 2 then return knightTo[h][j] end
-	if p == 1 then return A(j + 10 * b.s - h) == 1 end
-	if p == 6 then return false end
-	local dir = step[h][j]
-	if not dir then return false end
-	local straight = A(dir) == 1 or A(dir) == 10
-	if p == 3 and straight or p == 4 and not straight then return false end
-	local z = h + dir
+	if p == 2 then return knightTo[h][j] end if p == 1 then return A(j + 10 * b.s - h) == 1 end if p == 6 then return false end
+	local dir = step[h][j] if not dir then return false end local straight = A(dir) == 1 or A(dir) == 10
+	if p == 3 and straight or p == 4 and not straight then return false end local z = h + dir
 	while z ~= j do if z ~= i and b[z] ~= 0 then return false end z = z + dir end
 	return true
 end
@@ -1564,28 +1529,23 @@ local function policyInput(b, m)
 	local function flag(x) return x and 1 or 0 end
 	local h = s == 1 and b.bk or b.wk local k = s == 1 and b.wk or b.bk local see = exchange(b, m)
 	local a = hit(b, i, -s) local f = hit(b, i, s) local check = hit(b, k, -s)
-	local delta = (pst[b[i]][j] - pst[b[i]][i]) * s local orig = b[i] local ep = t == 1 and j == b.e
-	if ep then b[j - 10 * s] = 0 end
+	local delta = (pst[b[i]][j] - pst[b[i]][i]) * s local orig = b[i] local ep = t == 1 and j == b.e if ep then b[j - 10 * s] = 0 end
 	b[i], b[j] = 0, s * (m[3] or t) local danger = hit(b, j, -s) local support = hit(b, j, s)
 	local gives = hit(b, h, s) local pawn = b[j + 10 * s - 1] == -s or b[j + 10 * s + 1] == -s local threats, free, top = 0, 0, 0
 	local function threat(q)
 		if b[q] and b[q] * s < 0 and A(b[q]) ~= 6 then
-			local v = V[A(b[q])] threats = threats + 1
-			if v > top then top = v end
-			if v > V[t] + 30 or not hit(b, q, -s) then free = free + 1 end
+			local v = V[A(b[q])] threats = threats + 1 if v > top then top = v end if v > V[t] + 30 or not hit(b, q, -s) then free = free + 1 end
 		end
 	end
 	local p = m[3] or t
 	if p == 1 then
-		threat(j + 10 * s + 1)
-		threat(j + 10 * s - 1)
+		threat(j + 10 * s + 1) threat(j + 10 * s - 1)
 	elseif p == 2 or p == 6 then
 		for _, q in ipairs(p == 2 and leaps[j] or near[j]) do threat(q) end
 	else
 		for n = p == 4 and 5 or 1, p == 3 and 4 or 8 do local q = j + D[n] while b[q] == 0 do q = q + D[n] end threat(q) end
 	end
-	b[i], b[j] = orig, -s * y
-	if ep then b[j - 10 * s] = -s end
+	b[i], b[j] = orig, -s * y if ep then b[j - 10 * s] = -s end
 	return {
 		flag(t == 1), flag(t == 2), flag(t == 3), flag(t == 4), flag(t == 5), flag(t == 6), flag(y > 0 or ep), flag(m[3]),
 		flag(t == 6 and A(j - i) == 2), flag(check), flag(gives), V[t] / 500, (V[y] or 0) / 500, see / 300, flag(see > 0), flag(see < 0), flag(a),
@@ -1640,82 +1600,63 @@ local function neuralRank(board, legal)
 		local x = policyInput(b, m)
 		for i = 1, 24 do local row, z = w1[i], b1[i] for j = 1, 36 do z = z + x[j] * row[j] end a[i] = math.max(z, 0) end local score = 0
 		for i = 1, 12 do local row, z = w2[i], b2[i] for j = 1, 24 do z = z + a[j] * row[j] end score = score + w3[i] * math.max(0, z) end
-		logits[m[1] * 1000 + m[2] * 10 + (m[3] or 0)] = score
-		if score > maximum then first, maximum = m, score end
+		logits[m[1] * 1000 + m[2] * 10 + (m[3] or 0)] = score if score > maximum then first, maximum = m, score end
 	end
 	return first, logits
 end
 local function search(b, d, a, beta, n, tick, pv, ctx, nullBranch, exclude)
-	if not tick() then return nil end
-	ctx = ctx or cache()
+	if not tick() then return nil end ctx = ctx or cache()
 	if n > 0 then a = math.max(a, n - 100000) beta = math.min(beta, 99999 - n) if a >= beta then return a end end
-	if n == 0 then b = prepare(b) d = math.min(d, MAX_PLY) ctx.rootScores = {} end
-	ctx.nodes = ctx.nodes + 1
-	if n > ctx.peak then ctx.peak = n end
-	local half = b.half or 0
+	if n == 0 then b = prepare(b) d = math.min(d, MAX_PLY) ctx.rootScores = {} end ctx.nodes = ctx.nodes + 1
+	if n > ctx.peak then ctx.peak = n end local half = b.half or 0
 	if half >= 100 and not nullBranch then
-		ctx.repeatCount = ctx.repeatCount + 1
-		if hit(b, king(b), -b.s) and not moves(b, true, true, true).any then return n - 100000 end
+		ctx.repeatCount = ctx.repeatCount + 1 if hit(b, king(b), -b.s) and not moves(b, true, true, true).any then return n - 100000 end
 		return 0
 	end
-	local alpha, cycle = a, ctx.repeatCount local requested = d
-	local k, old
+	local alpha, cycle = a, ctx.repeatCount local requested = d local k, old
 	if d >= -2 or not b.prevTake and half >= 4 then
 		k = fastKey(b)
-		if n > 0 and (half >= 4 or ctx.seen and ctx.seen[k]) and not nullBranch and repetition(ctx, b, n, k) then ctx.repeatCount = cycle + 1 return 0 end
+		if n > 0 and (half >= 4 or ctx.seen and ctx.seen[k]) and not nullBranch and repetition(ctx, b, n, k) then ctx.repeatCount = cycle + 1 return ctx.draw*b.s end
 		ctx.path[n] = k old = not exclude and ctx.tt[k]
-		if old and (ctx.pass - old.age > 8 or half ~= old.half and math.max(half, old.half or 0) + d >= 86) then old = nil end
-		if
-			old
-			and d > 0
-			and not nullBranch
-			and not (n == 0 and (ctx.seen or ctx.collect))
-			and old.depth >= d
+		if old and (ctx.pass - old.age > 8 or half ~= old.half and math.max(half, old.half or 0) + d >= 86) then old = nil end if
+			old and d > 0 and not nullBranch
+			and not (n == 0 and (ctx.seen or ctx.collect)) and old.depth >= d
 			and (old.flag == 0 or old.flag == 1 and old.v >= beta or old.flag == -1 and old.v <= a)
 		then
 			ctx.hits = ctx.hits + 1
-			return old.v, old.m
+			return old.v, n==0 and unpackMove(old.id) or nil
 		end
 	end
 	local h = king(b) local check = hit(b, h, -b.s)
-	if b.phase < 1400 and b.white == 0 and b.black == 0 and dead(b) then return 0 end
+	if not old and d>=6 and n>=2 and not check and beta==a+1 and not ctx.audit and not nullBranch and not exclude and not ctx.testing and b.phase>2200 then
+	d=d-1 requested=d ctx.iir=(ctx.iir or 0)+1
+	end
+	if b.phase < 1400 and b.white == 0 and b.black == 0 and dead(b) then return ctx.draw*b.s end
 	if n > 0 and b.phase <= 950 and b.white == 0 and b.black == 0 then local v = majorProbe(b, n) if v then return v end end
 	if b.phase == 0 and n > 0 and half < 80 then local solved = kpk(b) if solved then return solved end end
 	if n >= MAX_PLY then if not moves(b, true, true, check).any then return check and n - 100000 or 0 end return evaluate(b, ctx) end
 	local quiet = d <= 0 and not check
 	if quiet and not ctx.quick and d >= -2 and not nullBranch then
-		k = k or fastKey(b) local q = ctx.qcache[k % 8192]
-		if
-			q
-			and q.k == k
-			and q.age == ctx.pass
-			and (half < 86 and q.half < 86 or half == q.half)
-			and q.d == d
-			and (d ~= 0 or q.narrow == (beta == a + 1 and A(beta) < 8000 and n > 0))
-			and q.to == (b.prevTake and b.prevTo or 0)
-			and q.root == (n == 1)
-			and (q.f == 0 or q.f > 0 and q.v >= beta or q.f < 0 and q.v <= a)
+		k = k or fastKey(b) local q = ctx.qcache[k % 8192] if
+			q and q.k == k and q.age == ctx.pass
+			and (half < 86 and q.half < 86 or half == q.half) and q.d == d and (d ~= 0 or q.narrow == (beta == a + 1 and A(beta) < 8000 and n > 0))
+			and q.to == (b.prevTake and b.prevTo or 0) and q.root == (n == 1) and (q.f == 0 or q.f > 0 and q.v >= beta or q.f < 0 and q.v <= a)
 		then
 			ctx.hits = ctx.hits + 1
 			return q.v
 		end
 	end
-	local narrow = beta == a + 1 and A(beta) < 8000 and not check and n > 0
-	local static
+	local narrow = beta == a + 1 and A(beta) < 8000 and not check and n > 0 local static
 	if narrow and not ctx.audit and not exclude and d >= 1 and b.phase > 1600 then
-		static = evaluate(b, ctx)
-		if d >= 2 then static = static + F(ctx.correction[corrIndex(b)] or 0) end
+		static = evaluate(b, ctx) if d >= 2 then static = static + F(ctx.correction[corrIndex(b)] or 0) end
 		if d <= 5 and static >= beta + 67 * d and hasEasy(b, b.s, h) then ctx.pruned = ctx.pruned + 1 return static end
 		if d >= 3 and half < 85 and not nullBranch and static >= beta + 6 and b.phase >= 3000 and hasEasy(b, b.s, h) then
-			local strong = false
-			for _, i in ipairs(b.units[b.s]) do local p = b[i] * b.s if p > 1 and p < 6 then strong = true break end end
+			local strong = false for _, i in ipairs(b.units[b.s]) do local p = b[i] * b.s if p > 1 and p < 6 then strong = true break end end
 			if strong then
-				local ep, pt, pk, pp = b.e, b.prevTo, b.prevTake, b.prevPiece b.s = -b.s b.e = 0
-				b.prevTo = nil b.prevTake = false b.prevPiece = nil
+				local ep, pt, pk, pp = b.e, b.prevTo, b.prevTake, b.prevPiece b.s = -b.s b.e = 0 b.prevTo = nil b.prevTake = false b.prevPiece = nil
 				ctx.previous[n + 1] = nil
 				local v = search(b, d - 3 - F(d / 5) - math.min(2, F((static - beta) / 185)), -beta, 1 - beta, n + 1, tick, nil, ctx, true)
-				b.s = -b.s b.e = ep b.prevTo = pt b.prevTake = pk b.prevPiece = pp
-				if not v then return nil end
+				b.s = -b.s b.e = ep b.prevTo = pt b.prevTake = pk b.prevPiece = pp if not v then return nil end
 				if -v >= beta and A(v) < 90000 then
 					local verified = beta
 					if d >= 7 or b.phase < 3600 then verified = search(b, math.max(1, d - 4), beta - 1, beta, n, tick, nil, ctx, true) if not verified then return nil end end
@@ -1725,62 +1666,42 @@ local function search(b, d, a, beta, n, tick, pv, ctx, nullBranch, exclude)
 		end
 	end
 	if static and d <= 2 and static + 215 * d < a and b.phase > 2600 and not nullBranch then
-		local q = search(b, 0, a, beta, n, tick, nil, ctx, false)
-		if not q then return nil end
+		local q = search(b, 0, a, beta, n, tick, nil, ctx, false) if not q then return nil end
 		if q <= a then ctx.pruned = ctx.pruned + 1 return q end
 	end
 	local best, m = -200000, nil
 	if quiet then
 		if narrow and d < 0 and b.phase >= 2900 and b.base * b.s > beta + 540 and hasEasy(b, b.s, h) then ctx.pruned = ctx.pruned + 1 return beta end
-		best = evaluate(b, ctx)
-		if best >= beta or d <= -7 or (ctx.quick and d <= -2 and not b.prevTake) then return anyMove(b, h) and best or 0 end
-		a = math.max(a, best)
+		best = evaluate(b, ctx,beta,narrow and d<=0)
+		if best >= beta or d <= -7 or (ctx.quick and d <= -2 and not b.prevTake) then return anyMove(b, h) and best or 0 end a = math.max(a, best)
 	end
 	if not old and not narrow and n > 0 and d >= 5 and not check and not nullBranch and not exclude and not ctx.testing and not ctx.seedSearch then
 		ctx.seedSearch = true ctx.iid = ctx.iid + 1 local seed = search(b, d - 2, a, beta, n, tick, nil, ctx, false) ctx.seedSearch = nil
-		if not seed then return nil end
-		old = ctx.tt[k]
+		if not seed then return nil end old = ctx.tt[k]
 	end
-	local singular
-	if
-		old
-		and old.m
-		and n > 0
-		and n <= 6
-		and d >= 6
-		and b.phase >= 1000
-		and not nullBranch
-		and not ctx.testing
-		and old.flag >= 0
-		and old.depth >= d - 2
-		and A(old.v) < 8000
-		and half < 80
+	local singular,negative if
+		old and old.id and n > 0
+		and n <= 6 and d >= 6 and b.phase >= 1000
+		and not nullBranch and not ctx.testing and old.flag >= 0
+		and old.depth >= d - 2 and A(old.v) < 8000 and half < 80
 	then
 		local bound = old.v - 8 * d ctx.testing = true
-		local alt = search(b, F((d - 1) / 2), bound - 1, bound, n, tick, nil, ctx, false, old.m) ctx.testing = nil
-		if not alt then return nil end
-		if alt < bound then singular = old.m ctx.singular = ctx.singular + 1 end
+		local alt = search(b, F((d - 1) / 2), bound - 1, bound, n, tick, nil, ctx, false, old.id) ctx.testing = nil if not alt then return nil end
+		if alt<bound then singular=old.id ctx.singular=ctx.singular+1 elseif narrow and alt>=beta and old.v>=beta then negative=old.id end
 	end
-	local pool
-	if n > 0 then pool = ctx.buffers[n] or {} ctx.buffers[n] = pool end
+	local pool if n > 0 then pool = ctx.buffers[n] or {} ctx.buffers[n] = pool end
 	local l = moves(b, quiet, false, check, quiet and hasEasy(b, b.s, h), false, quiet and d == 0 and n == 1, pool)
-	if exclude then
-		for i, u in ipairs(l) do if u[1] == exclude[1] and u[2] == exclude[2] and u[3] == exclude[3] then table.remove(l, i) break end end
-		if #l == 0 then return a end
-	end
+	if exclude then for i, u in ipairs(l) do if u.id==exclude then table.remove(l, i) break end end if #l == 0 then return a end end
 	if not singular and check and d >= 1 and #l == 1 and n > 0 and n <= 6 then d = d + 1 end
-	if not l.any then return check and n - 100000 or 0 end
+	if not l.any then return check and n - 100000 or ctx.draw*b.s end
 	if quiet and d == 0 and (not narrow or ctx.audit) and n <= 6 and b.phase > 1500 and best + 280 >= a then
 		local enemy = b.s == 1 and b.bk or b.wk
 		if ctx.audit or enemy >= 41 and enemy <= 78 or b[enemy - 10 * b.s] ~= -b.s then
 			for _, u in ipairs(moves(b, false, false, false, false, true)) do
 				if b[u[2]] == 0 and not u[3] and not (b[u[1]] == b.s and u[2] == b.e) then
-					apply(b, u)
-					local checking = hit(b, enemy, -b.s)
-					undo(b, u)
+					apply(b, u) local checking = hit(b, enemy, -b.s) undo(b, u)
 					if checking then
-						local dup = false
-						for _, t in ipairs(l) do if u[1] == t[1] and u[2] == t[2] then dup = true break end end
+						local dup = false for _, t in ipairs(l) do if u[1] == t[1] and u[2] == t[2] then dup = true break end end
 						if not dup then u.w = u.w + 2500 l[#l + 1] = u end
 					end
 				end
@@ -1789,21 +1710,19 @@ local function search(b, d, a, beta, n, tick, pv, ctx, nullBranch, exclude)
 	end
 	if #l == 0 then return best end
 	if quiet and d <= -2 and b.prevTake then
-		local recapture = false
-		for _, u in ipairs(l) do if u[2] == b.prevTo or u[3] or A(b[u[2]]) >= 4 then recapture = true break end end
+		local recapture = false for _, u in ipairs(l) do if u[2] == b.prevTo or u[3] or A(b[u[2]]) >= 4 then recapture = true break end end
 		if not recapture and ctx.quick then return best end
 	end
 	if not check and (d <= -7 or ctx.quick and d <= -5) then return evaluate(b, ctx) end
 	local previous = ctx.previous[n] local counter = previous and ctx.reply[previous] local ref = k and ctx.refute[k % 4096]
 	if ref and (ref.k ~= k or ctx.pass - ref.age > 4) then ref = nil end
 	for _, u in ipairs(l) do
-		local i, j = u[1], u[2] local code = i * 100 + j
+		local i, j = u[1], u[2] local code = i * 100 + j if n==0 and ctx.parallel then u.w=u.w+(ctx.parallel[u.id] or 0) end
 		if n == 0 and ctx.policy then
 			local prediction = ctx.policy[i * 1000 + j * 10 + (u[3] or 0)]
 			if prediction then u.w = u.w + math.max(-1800, math.min(3500, prediction * 410)) end
 		end
-		if b[j] ~= 0 then u.w = u.w + (ctx.captures[captureKey(b[i], j, b[j])] or 0) end
-		if ref and ref.move == code then u.w = u.w + 1300 end
+		if b[j] ~= 0 then u.w = u.w + (ctx.captures[captureKey(b[i], j, b[j])] or 0) end if ref and ref.move == code then u.w = u.w + 1300 end
 		if quiet then
 			if b.prevTake and j == b.prevTo then u.w = u.w + 1200 end
 		else
@@ -1818,21 +1737,17 @@ local function search(b, d, a, beta, n, tick, pv, ctx, nullBranch, exclude)
 					local p = A(b[i]) local t = ctx.profile cheap = F(
 						pattern(t)
 							* (
-								120 * (t.kind[p] or 0) / math.max(1, t.early)
-								+ 80 * (t.file[j % 10] or 0) / math.max(1, t.early)
-								+ 28 * (t.reply[(b.prevPiece or 0) * 10 + p] or 0)
-								+ 28 * (t.routes[routeKey(b, u)] or 0)
+								120 * (t.kind[p] or 0) / math.max(1, t.early) + 80 * (t.file[j % 10] or 0) / math.max(1, t.early)
+								+ 28 * (t.reply[(b.prevPiece or 0) * 10 + p] or 0) + 28 * (t.routes[routeKey(b, u)] or 0)
 							)
-					)
-					ctx.tendency[id] = cheap
+					) ctx.tendency[id] = cheap
 				end
 				u.w = u.w + math.min(240, cheap)
 				if n <= 1 and k then
 					local t = ctx.profile local w = t.weights local p = A(b[i])
 					local signal = (w[p] or 0) + (w[10 + j % 10] or 0) + (w[200 + p * 100 + j] or 0) + (w[20 + 10 * (b.prevPiece or 0) + p] or 0)
 					if b[j] ~= 0 then signal = signal + (w[101] or 0) + (w[110 + A(b[j])] or 0) end
-					if b.prevTake and j == b.prevTo then signal = signal + (w[103] or 0) end
-					if center[j] >= 5 then signal = signal + (w[107] or 0) end
+					if b.prevTake and j == b.prevTo then signal = signal + (w[103] or 0) end if center[j] >= 5 then signal = signal + (w[107] or 0) end
 					if (j - i) * b.s < 0 then signal = signal + (w[106] or 0) end
 					if direct(b, i, j, p, b.s == 1 and b.bk or b.wk) then signal = signal + (w[102] or 0) end
 					if t.memory[k] and t.memory[k] == uci(u) then signal = signal + 2 end
@@ -1844,7 +1759,7 @@ local function search(b, d, a, beta, n, tick, pv, ctx, nullBranch, exclude)
 			end
 			if n == 0 and ctx.rank then local rank = ctx.rank[uci(u)] if rank then u.w = rank + math.min(80, u.w * 0.002) end end
 			if n <= 1 and A(b[i]) == 1 and A(j - i) == 20 and (i % 10 == 4 or i % 10 == 5) then u.w = u.w + 25 end
-			if old and old.m and not (n == 0 and pv) and i == old.m[1] and j == old.m[2] and u[3] == old.m[3] or pv and uci(u) == pv then
+			if old and old.id==u.id and not (n==0 and pv) or pv and uci(u) == pv then
 				u.w = 100000
 			elseif u.w < 10000 then
 				u.w = u.w
@@ -1858,42 +1773,33 @@ local function search(b, d, a, beta, n, tick, pv, ctx, nullBranch, exclude)
 			end
 			if d > 0 and n <= 2 and b[i] * b.s <= 2 and fork(b, b.s, A(b[i]), j) then u.w = u.w + 6500 end
 			if d > 0 and n <= 2 and direct(b, i, j, A(b[i]), b.s == 1 and b.bk or b.wk) then u.w = u.w + 1450 end
+			if d>=2 and n<=5 and b[j]==0 and not u[3] and A(b[i])>=2 and A(b[i])<=5 and hit(b,i,-b.s) and not hit(b,j,-b.s) then
+				local id=(b[i]+6)*100+j u.threat=id u.w=u.w+130+(ctx.prevent[id] or 0)
+			end
 			if previous and previous % 100 == j and b[j] ~= 0 then u.w = u.w + 175 end
 		end
 	end
 	local selective = static
-		and narrow
-		and not nullBranch
-		and not exclude
-		and not ctx.testing
-		and d >= 5
-		and half < 74
-		and b.phase >= 3200
-		and A(beta) < 4000
-		and #l >= 6
+		and narrow and not nullBranch and not exclude
+		and not ctx.testing and d >= 5 and half < 74
+		and b.phase >= 3200 and A(beta) < 4000 and #l >= 6
 		and not ctx.audit
-	local lazy = #l > 4 and narrow and not selective
-	if #l > 1 and not lazy then table.sort(l, order) end
+	local lazy = #l > 4 and narrow and not selective if #l > 1 and not lazy then table.sort(l, order) end
 	if selective then
 		local hits = 0 local threshold = beta + 165 local probe = static >= beta - 180 and (not old or old.flag ~= -1 or old.depth < d - 3)
 		local multi = d >= 7 and static >= beta - 40 and (not old or old.flag == 1)
 		if probe or multi then
 			for idx = 1, math.min(6, #l) do
-				local u = l[idx] local i, j = u[1], u[2]
-				local cap = probe and b[j] ~= 0 and not u[3] and exchange(b, u) >= math.max(40, threshold - static)
-				if not u[3] and (cap or multi) then
-					ctx.previous[n + 1] = 100 * i + j
-					apply(b, u)
-					local checking = hit(b, king(b), -b.s) local v = 200000
+				local u = l[idx] local i, j = u[1], u[2] local cap = probe and (b[j]~=0 or u[3]==5) and exchange(b, u) >= math.max(40, threshold - static)
+				if cap or (multi and not u[3]) then
+					ctx.previous[n + 1] = 100 * i + j apply(b, u) local checking = hit(b, king(b), -b.s) local v = 200000
 					if cap and not checking then
 						v = search(b, 0, -threshold, 1 - threshold, n + 1, tick, nil, ctx, false)
 						if v and -v >= threshold then v = search(b, d - 4, -threshold, 1 - threshold, n + 1, tick, nil, ctx, false) end
 						if v and -v >= threshold and A(v) < 8000 then undo(b, u) ctx.prob = ctx.prob + 1 return beta end
 					end
 					if v and multi then v = search(b, d - 4, -beta, 1 - beta, n + 1, tick, nil, ctx, false) if v and -v >= beta and A(v) < 8000 then hits = hits + 1 end end
-					undo(b, u)
-					if not v then return nil end
-					if hits >= 3 then ctx.multi = ctx.multi + 1 return beta end
+					undo(b, u) if not v then return nil end if hits >= 3 then ctx.multi = ctx.multi + 1 return beta end
 				end
 			end
 		end
@@ -1901,78 +1807,56 @@ local function search(b, d, a, beta, n, tick, pv, ctx, nullBranch, exclude)
 	local first, second, third = -200000, -200000, -200000
 	for idx, u in ipairs(l) do
 		if lazy then local bestIndex = idx for j = idx + 1, #l do if l[j].w > u.w then u = l[j] bestIndex = j end end l[bestIndex], l[idx] = l[idx], u end
-		local code = u[1] * 100 + u[2]
-		local recapture=b.prevTake and u[2]==b.prevTo and b[u[2]]~=0
+		local code = u[1] * 100 + u[2] local recapture=b.prevTake and u[2]==b.prevTo and b[u[2]]~=0
 		local skip = not recapture and not ctx.audit and quiet and d <= 0 and b.phase > 1800 and not u[3] and b[u[2]] ~= 0 and best + V[A(b[u[2]])] + 180 < a
 		if quiet and not recapture and not ctx.audit and not skip and not u[3] and b[u[2]] ~= 0 then
-			local i, j = u[1], u[2]
-			if V[A(b[i])] > V[A(b[j])] and (n > 1 or d < 0) and exchange(b, u) < -110 then skip = true end
+			local i, j = u[1], u[2] if V[A(b[i])] > V[A(b[j])] and (n > 1 or d < 0) and exchange(b, u) < -110 then skip = true end
 		end
-		local from, to = u[1], u[2] local pc = A(b[from])
-		if
-			narrow
-			and d <= 3
-			and static
-			and idx > 2
-			and not u[3]
-			and b[to] == 0
-			and u.w < 1600
-			and (pc ~= 1 or (to >= 41 and to <= 78 and to ~= b.e))
+		local from, to = u[1], u[2] local pc = A(b[from]) if
+			narrow and d <= 3 and static
+			and idx > 2 and not u[3] and b[to] == 0
+			and u.w < 1600 and (pc ~= 1 or (to >= 41 and to <= 78 and to ~= b.e))
 			and (static + 100 * d <= a or idx > 3 * d and static + 22 * d <= a or idx > 4 + 2 * d * d and static < beta + 36 * d)
 		then
 			skip = true
 		end
 		local enemy = b.s == 1 and b.bk or b.wk local test = skip or d >= 2 and not check and b[to] == 0 and not u[3] and u.w < 3300
 		local possible = test and (aligned[enemy][from] or pc == 6 or pc == 1 and to == b.e or direct(b, from, to, pc, enemy))
+		if narrow and static and d<=2 and not check and not ctx.audit and not recapture and not u[3] and idx>3 and b[to]~=0 and b.phase>2300 and static+V[A(b[to])]+150*d<a and exchange(b,u)<0 then
+			skip=true possible=true
+		end
 		if skip and not possible then
 			ctx.pruned = ctx.pruned + 1
 		else
-			ctx.previous[n + 1] = code
-			apply(b, u)
-			local v
+			ctx.previous[n + 1] = code apply(b, u) local v
 			local givesCheck = possible and hit(b, enemy, -b.s)
 			if skip and not givesCheck then
-				ctx.pruned = ctx.pruned + 1
-				undo(b, u)
+				ctx.pruned = ctx.pruned + 1 undo(b, u)
 			else
-				local ext = singular and singular[1] == from and singular[2] == to and singular[3] == u[3] and 1 or 0
+				local ext = singular==u.id and 1 or (negative==u.id and not check and -1 or 0)
 				if n<=4 and d==1 and not narrow and not nullBranch and not ctx.quick and
 					(recapture and A(u.y)>=3 or pc==1 and not u[3] and (u.x==1 and to>80 or u.x==-1 and to<40)) then ext=1 end
 				local reduce = not ctx.audit
-					and ext == 0
-					and (d >= 3 or d == 2 and narrow and idx > 6)
-					and idx > (n == 0 and 5 or narrow and 2 or 4)
-					and not check
-					and u.y == 0
-					and not u[3]
-					and u.w < 3200
-					and not givesCheck
-					and (pc ~= 1 or to ~= u.ep and to >= 41 and to <= 78 and (idx > 5 or narrow))
+					and ext == 0 and (d >= 3 or d == 2 and narrow and idx > 6) and idx > (n == 0 and 5 or narrow and 2 or 4)
+					and not check and u.y == 0 and not u[3]
+					and u.w < 3200 and not givesCheck and (pc ~= 1 or to ~= u.ep and to >= 41 and to <= 78 and (idx > 5 or narrow))
 				if reduce then
 					ctx.reduced = ctx.reduced + 1 local cut = math.min(
-						d > 2 and d - 1 or d,
-						2 + (narrow and idx >= 7 and d >= 4 and 1 or 0) + (idx >= 13 and d >= 5 and 1 or 0) + (idx >= 18 and d >= 6 and 1 or 0)
-					)
-					if
-						n == 0
-						or u.w > 1050
-						or (ctx.history[-b.s * code] or 0) > 350
+						d > 2 and d - 1 or d, 2 + (narrow and idx >= 7 and d >= 4 and 1 or 0) + (idx >= 13 and d >= 5 and 1 or 0) + (idx >= 18 and d >= 6 and 1 or 0)
+					) if
+						n == 0 or u.w > 1050 or (ctx.history[-b.s * code] or 0) > 350
 						or ( ctx.profile and ctx.bot and b.s == -ctx.bot and ctx.profile.n >= 3 and u.w > 300 and ctx.profile.checks / math.max(1, ctx.profile.early) > 0.18 )
 					then
 						cut = math.max(1, cut - 1)
 					end
-					local quality = ctx.history[-b.s * code] or 0
-					if narrow and quality < -250 and idx >= 8 and d >= 4 then cut = math.min(d - 1, cut + 1) end
+					local quality = ctx.history[-b.s * code] or 0 if narrow and quality < -250 and idx >= 8 and d >= 4 then cut = math.min(d - 1, cut + 1) end
 					if quality > 800 or (ref and ref.move == code) then cut = math.max(1, cut - 1) end
-					v = search(b, d - cut, -a - 1, -a, n + 1, tick, nil, ctx, nullBranch)
-					if not v then undo(b, u) return nil end
-					if -v > a then v = nil end
+					v = search(b, d - cut, -a - 1, -a, n + 1, tick, nil, ctx, nullBranch) if not v then undo(b, u) return nil end
+					if -v>a then if d>=5 and cut>=2 and -v>a+100 and n<=5 and not nullBranch and not ctx.testing then ext=1 end v=nil end
 				end
 				local oldAlpha = a
 				if n == 0 and d == 1 and ctx.collect and not ctx.fastRoot then
-					oldAlpha = third v = search(b, 0, -200000, -third, 1, tick, nil, ctx)
-					if not v then undo(b, u) return nil end
-					local x = -v
+					oldAlpha = third v = search(b, 0, -200000, -third, 1, tick, nil, ctx) if not v then undo(b, u) return nil end local x = -v
 					if x > first then
 						first, second, third = x, first, second
 					elseif x > second then
@@ -1980,16 +1864,12 @@ local function search(b, d, a, beta, n, tick, pv, ctx, nullBranch, exclude)
 					elseif x > third then third = x end
 				end
 				if not v and idx > 1 and d >= 2 and beta > a + 1 then
-					v = search(b, d - 1 + ext, -a - 1, -a, n + 1, tick, nil, ctx, nullBranch)
-					if not v then undo(b, u) return nil end
+					v = search(b, d - 1 + ext, -a - 1, -a, n + 1, tick, nil, ctx, nullBranch) if not v then undo(b, u) return nil end
 					if -v > a and -v < beta then v = search(b, d - 1 + ext, -beta, -a, n + 1, tick, nil, ctx, nullBranch) end
 				elseif not v then v = search(b, d - 1 + ext, -beta, -a, n + 1, tick, nil, ctx, nullBranch) end
-				undo(b, u)
-				if not v then return nil end
+				undo(b, u) if not v then return nil end
 				if n == 0 then ctx.rootScores[#ctx.rootScores + 1] = { m = u, v = -v, flag = -v <= oldAlpha and -1 or -v >= beta and 1 or 0 } end
-				if -v > best then best, m = -v, u end
-				a = math.max(a, best)
-				if best >= 99999 - n then break end
+				if -v > best then best, m = -v, u end a = math.max(a, best) if best >= 99999 - n then break end
 				if a >= beta then
 					ctx.cuts = ctx.cuts + 1
 					if k and d >= 2 and not nullBranch and not exclude then ctx.refute[k % 4096] = { k = k, age = ctx.pass, move = code } end
@@ -2001,6 +1881,8 @@ local function search(b, d, a, beta, n, tick, pv, ctx, nullBranch, exclude)
 						end
 					end
 					if d > 0 and u.y == 0 and not u[3] then
+						if u.threat then ctx.prevent[u.threat]=math.min(900,(ctx.prevent[u.threat] or 0)+10*d*d) end
+						for z=1,idx-1 do local id=l[z].threat if id then ctx.prevent[id]=math.max(-320,(ctx.prevent[id] or 0)-3*d*d) end end
 						if ctx.kill[n] ~= code then ctx.kill2[n] = ctx.kill[n] ctx.kill[n] = code end
 						if previous then ctx.reply[previous] = code end local id = b.s * code local value = ctx.history[id] or 0
 						local reward = math.min(400, 4 * d * d + 6) ctx.history[id] = value + reward * (1 - value / 3000) for t = 1, idx - 1 do
@@ -2021,15 +1903,9 @@ local function search(b, d, a, beta, n, tick, pv, ctx, nullBranch, exclude)
 		end
 	end
 	if
-		static
-		and d >= 2
-		and m
-		and m.y == 0
-		and not m[3]
-		and not nullBranch
-		and not exclude
-		and A(best) < 3000
-		and ctx.repeatCount == cycle
+		static and d >= 2 and m
+		and m.y == 0 and not m[3] and not nullBranch
+		and not exclude and A(best) < 3000 and ctx.repeatCount == cycle
 		and ((best >= beta and best > static) or (best <= alpha and best < static))
 	then
 		local ci = corrIndex(b)
@@ -2038,21 +1914,14 @@ local function search(b, d, a, beta, n, tick, pv, ctx, nullBranch, exclude)
 	if k and quiet and not ctx.quick and not nullBranch and A(best) < 99000 and ctx.repeatCount == cycle then
 		local slot = k % 8192 local row = ctx.qcache[slot] or {} row.age = ctx.pass
 		row.half, row.k, row.v, row.d, row.narrow = half, k, best, d, narrow
-		row.to, row.root, row.f = b.prevTake and b.prevTo or 0, n == 1, best <= alpha and -1 or best >= beta and 1 or 0
-		ctx.qcache[slot] = row
+		row.to, row.root, row.f = b.prevTake and b.prevTo or 0, n == 1, best <= alpha and -1 or best >= beta and 1 or 0 ctx.qcache[slot] = row
 	end
 	if
-		k
-		and not exclude
-		and d > 0
-		and not ctx.quick
-		and not nullBranch
-		and m
-		and A(best) < 99000
-		and ctx.repeatCount == cycle
-		and (not old or old.depth <= requested)
+		k and not exclude and d > 0
+		and not ctx.quick and not nullBranch and m
+		and A(best) < 99000 and ctx.repeatCount == cycle and (not old or old.depth <= requested)
 	then
-		remember( ctx, k, { half = half, depth = requested, v = best, m = { m[1], m[2], m[3] }, flag = best <= alpha and -1 or best >= beta and 1 or 0 } )
+		remember(ctx,k,half,requested,best,m.id or packMove(m),best<=alpha and -1 or best>=beta and 1 or 0)
 	end
 	return best, m
 end
@@ -2070,16 +1939,14 @@ local function fen(t)
 		for c in row:gmatch(".") do
 			local p = piece[c:upper()]
 			if p then
-				if p == 1 and (r == 9 or r == 2) then return end
-				b[10 * r + f] = c == c:upper() and p or -p
+				if p == 1 and (r == 9 or r == 2) then return end b[10 * r + f] = c == c:upper() and p or -p
 				if c == "K" then
 					wk = wk + 1
 				elseif c == "k" then bk = bk + 1 end
 				f = f + 1
 			elseif tonumber(c) then for _ = 1, tonumber(c) do b[10 * r + f] = 0 f = f + 1 end else return end
 		end
-		if f ~= 9 then return end
-		r = r - 1
+		if f ~= 9 then return end r = r - 1
 	end
 	if r ~= 1 or wk ~= 1 or bk ~= 1 then return end
 	for i, c in pairs({ [21] = "Q", [28] = "K", [91] = "q", [98] = "k" }) do if not rights:find(c, 1, true) then b[-i] = true end end
@@ -2090,34 +1957,19 @@ end
 local function clean(t)
 	return (
 		t:gsub("<.->", "")
-			:gsub(" ", " ")
-			:gsub(" ", " ")
-			:gsub("​", "")
-			:gsub("️", "")
-			:gsub("♘", "N")
-			:gsub("♞", "N")
-			:gsub("♗", "B")
-			:gsub("♝", "B")
-			:gsub("♖", "R")
-			:gsub("♜", "R")
-			:gsub("♕", "Q")
-			:gsub("♛", "Q")
-			:gsub("♔", "K")
-			:gsub("♚", "K")
-			:gsub("♙", "")
-			:gsub("♟", "")
-			:gsub("0%-0", "O-O")
-			:gsub("O%-O%-0", "O-O-O")
-			:gsub("[+#!?]", "")
-			:gsub("–", "-")
-			:gsub("×", "x")
+			:gsub(" ", " ") :gsub(" ", " ") :gsub("​", "")
+			:gsub("️", "") :gsub("♘", "N") :gsub("♞", "N")
+			:gsub("♗", "B") :gsub("♝", "B") :gsub("♖", "R")
+			:gsub("♜", "R") :gsub("♕", "Q") :gsub("♛", "Q")
+			:gsub("♔", "K") :gsub("♚", "K") :gsub("♙", "")
+			:gsub("♟", "") :gsub("0%-0", "O-O") :gsub("O%-O%-0", "O-O-O")
+			:gsub("[+#!?]", "") :gsub("–", "-") :gsub("×", "x")
 	)
 end
 local function notation(b, t)
 	t = clean(t) local castle = t == "O-O" or t == "O-O-O" local direct = t:match("^[a-h][1-8][a-h][1-8][qrbn]?$")
 	local p, file, rank, capture, dest, prom = t:match("^([KQRBN]?)([a-h]?)([1-8]?)(x?)([a-h][1-8])=?([QRBN]?)$")
-	if not p and not castle and not direct then return end
-	local found
+	if not p and not castle and not direct then return end local found
 	for _, m in ipairs(moves(b)) do
 		local i, j = m[1], m[2] local yes = false
 		if castle then
@@ -2126,11 +1978,8 @@ local function notation(b, t)
 			yes = uci(m) == t
 		else
 			local takes = b[j] ~= 0 or (b[i] == b.s and j == b.e) yes = A(b[i]) == (piece[p] or 1)
-				and square(dest) == j
-				and piece[prom] == m[3]
-				and (file == "" or i % 10 == file:byte() - 96)
-				and (rank == "" or F(i / 10) == tonumber(rank) + 1)
-				and (capture == "x") == takes
+				and square(dest) == j and piece[prom] == m[3] and (file == "" or i % 10 == file:byte() - 96)
+				and (rank == "" or F(i / 10) == tonumber(rank) + 1) and (capture == "x") == takes
 		end
 		if yes then if found then return end found = m end
 	end
@@ -2236,11 +2085,8 @@ local transposed = {
 }
 local book, alternatives, bookList, orderingOnly = {}, {}, {}, {}
 local function learnBook(yieldFn)
-	local root = { b = start() } local all = {}
-	for _, v in ipairs(lines) do all[#all + 1] = v end
-	for _, v in ipairs(punish) do all[#all + 1] = v end
-	local original = #all
-	for _, v in ipairs(transposed) do all[#all + 1] = v end
+	local root = { b = start() } local all = {} for _, v in ipairs(lines) do all[#all + 1] = v end
+	for _, v in ipairs(punish) do all[#all + 1] = v end local original = #all for _, v in ipairs(transposed) do all[#all + 1] = v end
 	for idx, line in ipairs(all) do
 		local node = root
 		for u in line:gmatch("....") do
@@ -2249,8 +2095,7 @@ local function learnBook(yieldFn)
 				if idx <= #lines or idx > original or b.s == 1 and (b.ply or 0) >= 4 then
 					if idx > original and not book[k] then orderingOnly[k] = true end
 					book[k] = book[k] or u alternatives[k] = alternatives[k] or {} bookList[k] = bookList[k] or {}
-					if not alternatives[k][u] then bookList[k][#bookList[k] + 1] = u end
-					alternatives[k][u] = true
+					if not alternatives[k][u] then bookList[k][#bookList[k] + 1] = u end alternatives[k][u] = true
 				end
 				node[u] = { b = play(b, m) }
 			end
@@ -2265,8 +2110,7 @@ local function journal(labels)
 	for _, o in ipairs(labels) do
 		local t = clean(o.raw or o.t):match("^%s*(.-)%s*$")
 		if t:match("^%d+%.") then
-			t = t:gsub("(%d+%.)", " %1 ")
-			local row
+			t = t:gsub("(%d+%.)", " %1 ") local row
 			for u in t:gmatch("%S+") do
 				local no = tonumber(u:match("^(%d+)%.$"))
 				if no and no <= 500 then
@@ -2288,21 +2132,16 @@ local function journal(labels)
 		end
 	end
 	local out = {} for i = 1, 500 do
-		local r = rows[i]
-		if not r then break end
+		local r = rows[i] if not r then break end
 		if #r.parts < 2 then
-			local a = {}
-			for _, w in ipairs(words) do if w.x > r.x and w.x - r.x < 340 and A(w.y - r.y) <= 11 then a[#a + 1] = w end end
-			table.sort(a, function(x, y) if x.x ~= y.x then return x.x < y.x end return x.v < y.v end)
-			local last
+			local a = {} for _, w in ipairs(words) do if w.x > r.x and w.x - r.x < 340 and A(w.y - r.y) <= 11 then a[#a + 1] = w end end
+			table.sort(a, function(x, y) if x.x ~= y.x then return x.x < y.x end return x.v < y.v end) local last
 			for _, w in ipairs(a) do
 				if #r.parts == 2 then break end
-				if not (last and last.v == w.v and A(last.x - w.x) < 4) and r.parts[1] ~= w.v then r.parts[#r.parts + 1] = w.v end
-				last = w
+				if not (last and last.v == w.v and A(last.x - w.x) < 4) and r.parts[1] ~= w.v then r.parts[#r.parts + 1] = w.v end last = w
 			end
 		end
-		for _, u in ipairs(r.parts) do out[#out + 1] = u end
-		if #r.parts < 2 then break end
+		for _, u in ipairs(r.parts) do out[#out + 1] = u end if #r.parts < 2 then break end
 	end
 	return out
 end
@@ -2310,16 +2149,11 @@ local function recover(labels, yieldFn, memo)
 	for _, o in ipairs(labels) do local t = o.raw or o.t if t:find("/", 1, true) then local b = fen(t) if b then return b, "FEN" end end end
 	local a = journal(labels)
 	if #a == 0 and labels.moves then
-		local m = labels.moves
-		table.sort(m, function(i, j) if i.y ~= j.y then return i.y < j.y end return i.x < j.x end)
-		local left = 1
+		local m = labels.moves table.sort(m, function(i, j) if i.y ~= j.y then return i.y < j.y end return i.x < j.x end) local left = 1
 		while left <= #m do
-			local right = left
-			while right < #m and m[right + 1].y - m[left].y < 6 do right = right + 1 end
-			local row = {} for j = left, right do row[#row + 1] = m[j] end
-			table.sort(row, function(i, j) return i.x < j.x end)
-			for _, w in ipairs(row) do for v in w.t:gmatch("[^,%s;]+") do if #a >= 500 then return end a[#a + 1] = v end end
-			left = right + 1
+			local right = left while right < #m and m[right + 1].y - m[left].y < 6 do right = right + 1 end
+			local row = {} for j = left, right do row[#row + 1] = m[j] end table.sort(row, function(i, j) return i.x < j.x end)
+			for _, w in ipairs(row) do for v in w.t:gmatch("[^,%s;]+") do if #a >= 500 then return end a[#a + 1] = v end end left = right + 1
 		end
 	end
 	if labels.uci then
@@ -2327,15 +2161,12 @@ local function recover(labels, yieldFn, memo)
 		for v in labels.uci:gmatch("[^,%s;]+") do if #t >= 500 or not v:match("^[a-h][1-8][a-h][1-8][qrbn]?$") then t = {} break end t[#t + 1] = v end
 		if #t > 0 then a = t end
 	end
-	if #a == 0 then return end
-	local b = start() local states = {} local shared = memo and memo.words
+	if #a == 0 then return end local b = start() local states = {} local shared = memo and memo.words
 	for j, t in ipairs(a) do
 		if shared and shared[j] == t then
 			b = memo.states[j]
 		else
-			shared = nil local m = notation(b, t)
-			if not m then return end
-			b = play(b, m)
+			shared = nil local m = notation(b, t) if not m then return end b = play(b, m)
 			if yieldFn and j % 10 == 0 then yieldFn() end
 		end
 		states[j] = b
@@ -2344,33 +2175,22 @@ local function recover(labels, yieldFn, memo)
 	return b, "Журнал"
 end
 local function replayModel(labels, pos, side, yieldFn)
-	local words = journal(labels)
-	if #words < 1 or #words > 320 then return end
-	local model, board = tracker(), start()
+	local words = journal(labels) if #words < 1 or #words > 320 then return end local model, board = tracker(), start()
 	for step, word in ipairs(words) do
-		if yieldFn and step % 6 == 0 then yieldFn() end
-		local m = notation(board, word)
-		if not m then return end
-		local child = play(board, m) if board.s ~= side then observe(model, board, m) else Adapt.record(model, board, child) end
-		board = child
+		if yieldFn and step % 6 == 0 then yieldFn() end local m = notation(board, word) if not m then return end
+		local child = play(board, m) if board.s ~= side then observe(model, board, m) else Adapt.record(model, board, child) end board = child
 	end
 	if key(board) == key(pos) then return model end
 end
 local function forcing(b, depth, tick, priority, path, seen)
-	if not tick() then return nil end
-	local checks = {} path = path or {} local node = key(b)
-	if path[node] then return nil end
+	if not tick() then return nil end local checks = {} path = path or {} local node = key(b) if path[node] then return nil end
 	path[node] = true local list = moves(b, false, false, hit(b, king(b), -b.s), false, true)
 	for _, m in ipairs(list) do
-		local s = b.s
-		apply(b, m)
-		local checked = hit(b, king(b), s)
+		local s = b.s apply(b, m) local checked = hit(b, king(b), s)
 		if checked then
-			local replies = moves(b, false, false, true)
-			if not replies.any then undo(b, m) path[node] = nil return m, 1, { uci(m) } end
+			local replies = moves(b, false, false, true) if not replies.any then undo(b, m) path[node] = nil return m, 1, { uci(m) } end
 			if depth > 1 and b.half < 100 and not (seen and (seen[key(b)] or 0) >= 2) then
-				local rank = #replies
-				if priority and m[1] == priority[1] and m[2] == priority[2] then rank = -1 end
+				local rank = #replies if priority and m[1] == priority[1] and m[2] == priority[2] then rank = -1 end
 				checks[#checks + 1] = { m = m, replies = replies, rank = rank }
 			end
 		end
@@ -2378,19 +2198,14 @@ local function forcing(b, depth, tick, priority, path, seen)
 	end
 	table.sort(checks, function(a, z) return a.rank < z.rank end)
 	for _, line in ipairs(checks) do
-		local win, max, proof = true, 0, {}
-		apply(b, line.m)
+		local win, max, proof = true, 0, {} apply(b, line.m)
 		for _, u in ipairs(line.replies) do
-			apply(b, u)
-			local nextMove, length, tail
+			apply(b, u) local nextMove, length, tail
 			if b.half < 100 and (not seen or (seen[key(b)] or 0) < 2) then nextMove, length, tail = forcing(b, depth - 1, tick, nil, path, seen) end
-			undo(b, u)
-			if not nextMove then win = false break end
+			undo(b, u) if not nextMove then win = false break end
 			if length > max then max = length proof = { uci(line.m), uci(u) } for _, step in ipairs(tail) do proof[#proof + 1] = step end end
 		end
-		undo(b, line.m)
-		if win then path[node] = nil return line.m, max + 1, proof end
-		if not tick() then break end
+		undo(b, line.m) if win then path[node] = nil return line.m, max + 1, proof end if not tick() then break end
 	end
 	path[node] = nil
 end
@@ -2400,26 +2215,18 @@ local function proofTwo(b, list, tick, seen)
 	local function mateOne()
 		local s = b.s
 		for _, u in ipairs(moves(b, false, false, hit(b, king(b), -s), false, true, false, checks)) do
-			apply(b, u)
-			local mate = hit(b, king(b), s) and not moves(b, false, true, true).any
-			undo(b, u)
+			apply(b, u) local mate = hit(b, king(b), s) and not moves(b, false, true, true).any undo(b, u)
 			if mate then return u end
 		end
 	end
 	local function prove(m)
 		if drawn() then return end
 		local h = king(b) local replies = moves(b, false, false, hit(b, h, -b.s), false, false, false, answers) local first = 1
-		for j, u in ipairs(replies) do if u[2] == m[2] then first = j break end if u[1] == h then first = j end end
-		if #replies == 0 then return end
-		replies[first], replies[1] = replies[1], replies[first]
-		local line
+		for j, u in ipairs(replies) do if u[2] == m[2] then first = j break end if u[1] == h then first = j end end if #replies == 0 then return end
+		replies[first], replies[1] = replies[1], replies[first] local line
 		for _, u in ipairs(replies) do
-			if not tick() then return end
-			apply(b, u)
-			local win = not drawn() and mateOne()
-			undo(b, u)
-			if not win then return end
-			if not line then line = { uci(m), uci(u), uci(win) } end
+			if not tick() then return end apply(b, u) local win = not drawn() and mateOne()
+			undo(b, u) if not win then return end if not line then line = { uci(m), uci(u), uci(win) } end
 		end
 		return line
 	end
@@ -2427,15 +2234,12 @@ local function proofTwo(b, list, tick, seen)
 end
 local function quietGift(b, list, tick, seen)
 	local side = b.s local target = side == 1 and b.bk or b.wk local exits = 0
-	for _, j in ipairs(near[target]) do if b[j] * side >= 0 and not hit(b, j, side) then exits = exits + 1 end end
-	if exits > 2 then return end
+	for _, j in ipairs(near[target]) do if b[j] * side >= 0 and not hit(b, j, side) then exits = exits + 1 end end if exits > 2 then return end
 	for p = 5, 3, -1 do
 		for _, m in ipairs(list) do
-			if not tick() then return end
-			local to = m[2]
+			if not tick() then return end local to = m[2]
 			if b[m[1]] == side * p and b[to] == 0 and hit(b, to, -side) then
-				apply(b, m)
-				local proof
+				apply(b, m) local proof
 				if b.half < 100 and not hit(b, target, side) and not (seen and (seen[key(b)] or 0) >= 2) then
 					local replies = moves(b, false, false, false)
 					local take
@@ -2624,7 +2428,7 @@ local function principal(board, m, d, ctx)
 	local out, visited = { uci(m) }, { [key(board)] = true } local pos = play(board, m) for i = 2, math.min(64, d) do
 		local k = key(pos) local node = ctx.tt[k]
 		if visited[k] or not node or node.flag ~= 0 or node.depth < d - i + 1 then break end
-		visited[k] = true local legal = notation(pos, uci(node.m))
+		visited[k] = true local legal = notation(pos, uci(unpackMove(node.id)))
 		if not legal then break end
 		out[i] = uci(legal) pos = play(pos, legal)
 	end
@@ -2795,7 +2599,7 @@ local function plan(board, speed, ctx, tick, progress)
 						local f = features(board, move, true) if f.castle then styleScore = styleScore + 6 end
 						if f.trade then styleScore = styleScore + (v > 55 and 8 or v < -55 and -8 or 0) end if f.risk then styleScore = styleScore - 6 end
 						local reply = ctx.tt[key(c)]
-						if reply and reply.m then styleScore = styleScore - math.min(8, prior(ctx.profile, c, reply.m, true) * 0.2) end
+						if reply and reply.id then styleScore = styleScore - math.min(8, prior(ctx.profile, c, unpackMove(reply.id), true) * 0.2) end
 					end
 					if last == uci(move) then styleScore = styleScore + 1 end
 					if styleScore > merit then merit = styleScore m = move now = uci(m) end
@@ -4082,6 +3886,67 @@ local function extend(board,pv,limit,live,notify,useBook)
 	if not m or not live() then return end
 	pv[#pv+1]=uci(m) pos=play(pos,m) if notify then notify() end end
 end
+-- Self-play trains a bounded output adapter. Never write weights from interrupted games.
+local function snapshot(w) return {w[1],w[2],w[3],w[4],w[5],w[6]} end
+function Brain.serialize()
+	local fields={"LC12",Brain.games,Brain.samples}
+	for j=1,6 do fields[#fields+1]=string.format("%.8f",Brain.delta[j]) end
+	return table.concat(fields," ")
+end
+function Brain.restore(data)
+	if type(data)~="string" or #data>220 then return false end
+	local a={} for v in data:gmatch("%S+") do a[#a+1]=v end
+	if #a~=9 or a[1]~="LC12" then return false end
+	for i=2,9 do local v=tonumber(a[i]) if not v or v~=v or (i>3 and A(v)>10) or (i<=3 and (v<0 or v>1e9 or v~=F(v))) then return false end a[i]=v end
+	local d={} for j=1,6 do d[j]=a[j+3] end
+	Brain.games,Brain.samples,Brain.delta=a[2],a[3],d return true
+end
+local seeds={"e2e4 e7e5","d2d4 d7d5","e2e4 c7c5","c2c4 e5","g1f3 d5","e2e4 e6","d2d4 Nf6","e2e4 c6"}
+function Brain.playGame(allow,showProgress,seed)
+	local b=start() local samples,seen={},{}
+	local ctx=cache() ctx.learnWeights=snapshot(Brain.delta) ctx.audit=false
+	local index=(seed or Brain.games)%#seeds+1
+	for token in seeds[index]:gmatch("%S+") do b=play(b,assert(notation(b,token))) end
+	local result,reason=nil,nil
+	for ply=1,128 do
+	if not allow() then return nil end
+	local k=key(b) seen[k]=(seen[k] or 0)+1
+	local terminal,list=outcome(b,seen)
+	if terminal then reason=terminal result=not moves(b).any and hit(b,king(b),-b.s) and -b.s or 0 break end
+	local work=prepare(b)
+	metrics(ctx) ctx.seen=seen ctx.quick=true ctx.collect=true
+	local function tick() return ctx.nodes<420 and (ctx.nodes%8~=0 or allow()) end
+	local best,value
+	for d=1,2 do local v,m=search(b,d,-200000,200000,0,tick,best and uci(best),ctx) if not m then break end best,value=m,v end
+	if not allow() then return nil end
+	best=best or firstHint(b,list)
+	if ply<=6 and (ply+index)%3==0 and #list>3 and not hit(b,king(b),-b.s) then
+	local pick=list[1+((seed or Brain.games)*37+ply*17)%#list]
+	if not hit(b,pick[2],-b.s) and b[pick[1]]*b.s~=6 then best=pick end
+	end
+	if work.phase>=1200 and value and A(value)<1600 and not hit(b,king(b),-b.s) then
+	local x={} local correction=Brain.score(work,ctx.learnWeights,x)
+	local static=evaluateRaw(work,nil)*b.s+correction
+	samples[#samples+1]={x=x,v=static,goal=value*b.s}
+	end
+	b=play(b,best) if showProgress then showProgress(ply,uci(best)) end end
+	if not allow() then return nil end
+	if not result then
+	local last=outcome(b,seen) if last then result=not moves(b).any and hit(b,king(b),-b.s) and -b.s or 0 reason=last else result=0 reason="Лимит партии" end end
+	local grad={0,0,0,0,0,0} local norm=0
+	for i,row in ipairs(samples) do
+	local nextRow=samples[i+1]
+	local target=.7*row.goal+.3*(nextRow and nextRow.goal or row.goal)
+	if reason~="Лимит партии" then local w=.45*.94^(#samples-i) target=target*(1-w)+w*result*650 end
+	local err=math.max(-150,math.min(150,target-row.v)) for j=1,6 do grad[j]=grad[j]+row.x[j]*err end norm=norm+1 end
+	if norm>0 then
+	local updated=snapshot(Brain.delta)
+	for j=1,6 do updated[j]=math.max(-10,math.min(10,updated[j]*.998+.038*grad[j]/norm)) end
+	Brain.delta=updated Brain.samples=Brain.samples+norm Brain.games=Brain.games+1
+	end
+	return reason,norm,result
+end
+
 local function analyze(board, opt, alive, preview)
 	local began = os.clock()
 	if not Vision.valid(board) then return nil, "Недопустимая позиция" end
@@ -4091,7 +3956,7 @@ local function analyze(board, opt, alive, preview)
 	if opt.book then local m, r = Vision.reviewed(board, seen, 0, true) if m then return m, "Дебютная книга", r end end
 	if preview then local fast,stage=firstHint(board,list) preview(0,fast,nil,stage) if alive and not alive() then return nil,"Отменено" end end
 	local budget = math.max(0.04, math.min(8, opt.time or 0.8)) local ctx = cache() ctx.profile = opt.profile or tracker()
-	ctx.profile.seen = opt.seen or ctx.profile.seen ctx.bot = -board.s ctx.noBook = not opt.book
+	ctx.profile.seen = opt.seen or ctx.profile.seen ctx.bot = -board.s ctx.draw=-(opt.contempt or Brain.contempt)*board.s ctx.noBook = not opt.book
 	ctx.budget = budget ctx.maxDepth = math.max(1, math.min(45, opt.depth or 12)) ctx.guardWindow = math.min(0.035, budget * 0.12)
 	if opt.resume and opt.resume.k==key(board) and opt.resume.d<=ctx.maxDepth then ctx.ready=opt.resume end
 	local stop = began + budget
@@ -4101,7 +3966,7 @@ local function analyze(board, opt, alive, preview)
 	local function tick() polls=polls+1 if polls%8~=1 then return true end return more() and os.clock()<stop-ctx.guardWindow end
 	local hint
 	hint, ctx.policy = neuralRank(board, list) ctx.neuralFirst = hint and uci(hint)
-	ctx.legal=list
+	ctx.legal=list ctx.parallel=opt.parallel
 	local m, tag, r = plan(board, 3, ctx, tick, preview or function() end)
 	if ctx.cancelled then return nil, "Отменено" end
 	if r then
@@ -4113,11 +3978,60 @@ local function analyze(board, opt, alive, preview)
 	end
 	return m, tag, r
 end
+-- Optional Studio path. Install as a client LocalScript named LuChess in StarterPlayerScripts.
+-- Workers only provide move-order hints. No game state is mutated by the workers.
+local function partition(board,offset,stride,depth,seconds,weights)
+	local legal=moves(board)
+	local ctx=cache() ctx.learnWeights=weights ctx.collect=true
+	local untilTime=os.clock()+seconds
+	local function tick() return os.clock()<untilTime end
+	local best,done
+	for d=1,math.min(7,depth-1) do
+	local winner,score=nil,-math.huge
+	for i=offset,#legal,stride do
+	local m=legal[i] local child=play(board,m)
+	local v=search(child,d,-200000,200000,0,tick,nil,ctx) if not v then return best,done end if -v>score then winner,score=packMove(m),-v end end
+	best,done=winner,d
+	end
+	return best,done
+end
+local function actorWorker()
+	if not script or script.Name~="LC12Worker" or not script:IsA("LocalScript") or not script.Parent:IsA("Actor") then return false end
+	local actor=script.Parent local result=actor.Parent:WaitForChild("ParallelResult")
+	actor:BindToMessageParallel("Rank",function(serial,raw,offset,stride,depth,seconds,weights)
+	local board=fen(raw)
+	if not board then return end
+	local id,d=partition(board,offset,stride,depth,seconds,weights) task.synchronize() if id and result.Parent then result:Fire(serial,id,d) end end)
+	actor:SetAttribute("Listening",true)
+	return true
+end
+if game and actorWorker() then return end
+local function workers(gui)
+	local pool={actors={},serial=0}
+	if not script or script.Name~="LuChess" or not script:IsA("LocalScript") then return pool end
+	local signal=Instance.new("BindableEvent") signal.Name="ParallelResult" signal.Parent=gui
+	signal.Event:Connect(function(id,move,d) if pool.serial==id and pool.hints then pool.hints[move]=math.min(1200,320*d) end end)
+	for i=1,2 do
+	local a=Instance.new("Actor") a.Name="Line"..i a.Parent=gui
+	local child=script:Clone() if child then child.Name="LC12Worker" child.Parent=a child.Enabled=true pool.actors[i]=a end end
+	return pool
+end
+function Brain.dispatch(pool,board,options)
+	if #pool.actors==0 or options.depth<3 or options.time<.2 then return end
+	pool.serial=pool.serial+1 pool.hints={} options.parallel=pool.hints
+	local raw=fenOf(board)
+	for i,a in ipairs(pool.actors) do
+	if a:GetAttribute("Listening") then
+	a:SendMessage("Rank",pool.serial,raw,i,#pool.actors,options.depth,math.min(.085,options.time*.30),snapshot(Brain.useExperience and Brain.delta or Brain.baseWeights))
+	end
+	end
+end
+
 if not game then
 	return {
 		start = start, fen = fen, moves = moves, play = play, uci = uci, notation = notation, analyze = analyze, policy = neuralRank,
 		vision = Vision, recover = recover, prepare = prepare, apply = apply, undo = undo, key = key, eval = eval, hit = hit, king = king,
-		outcome=outcome,learnBook=learnBook,fenOf=fenOf,parseSF=parseSF,extend=extend,firstHint=firstHint,
+		partition=partition,brain=Brain,cache=cache,search=search,metrics=metrics,pack=packMove,unpack=unpackMove,outcome=outcome,learnBook=learnBook,fenOf=fenOf,parseSF=parseSF,extend=extend,firstHint=firstHint,
 	}
 end
 local function launch()
@@ -4158,14 +4072,14 @@ local function launch()
 	local panel = box(gui, "Panel", 12, 60, 336, 360, bg, 19, 5) panel.Active = true
 	new("UIStroke", panel, { Color = rgb(78, 98, 119), Transparency = 0.28, Thickness = 1 })
 	local scale = new("UIScale", panel, { Scale = 1 }) local header = label(panel, 16, 2, 214, 46, "LuChess", 22, white)
-	header.Active = true local badge = label(panel, 122, 4, 110, 42, "BOT   /   1.1", 12, mint)
+	header.Active = true local badge = label(panel, 122, 4, 110, 42, "BOT   /   1.2", 12, mint)
 	local fold = btn(panel, 240, 7, 40, 34, "–", 19) local close = btn(panel, 285, 7, 39, 34, "×", 19)
 	local miniBtn = btn(panel, 231, 7, 39, 34, "+", 20) local strip = box(panel, "Tabs", 0, 48, 336, 42, bg, 0)
 	local pages, tabs = {}, {}
-	for i, name in ipairs({ "Игра", "Прогноз", "Поиск", "Доска" }) do
-		tabs[i] = btn(strip, 12 + (i - 1) * 79, 1, 75, 37, name, 13) pages[i] = box(panel, name, 0, 94, 336, 252, bg, 0)
+	for i, name in ipairs({ "Игра", "Прогноз", "Поиск", "Доска", "NNUE" }) do
+		tabs[i] = btn(strip, 10 + (i - 1) * 64, 1, 60, 37, name, 12) pages[i] = box(panel, name, 0, 94, 336, 252, bg, 0)
 	end
-	local indicator=box(strip,"Selection",23,39,52,2,mint,1,13)
+	local indicator=box(strip,"Selection",18,39,44,2,mint,1,13)
 	local gamePage, forecastPage, settings, source = table.unpack(pages) local hero = box(gamePage, "Hint", 12, 0, 312, 102, card, 14)
 	if ColorSequence then
 		hero.BackgroundColor3=white
@@ -4218,6 +4132,67 @@ local function launch()
 	local history, profile = {}, tracker() local arrowOn, bookOn, timeIndex, pvCount = true, true, 2, 4 local job, epoch = 0, 0
 	local think, commit, show, redraw, autoReset, startTraining, chooseSquare
 	local resume
+	local workerPool={actors={},serial=0}
+	local okWorkers,result=pcall(workers,gui)
+	if okWorkers then workerPool=result end
+	local function learningPanel(page)
+	local path="LuChess-NNUE-12.txt"
+	local storage="В памяти сеанса"
+	local safeWrite=false
+	if type(readfile)=="function" then
+	local ok,data=pcall(readfile,path)
+	if ok and Brain.restore(data) then storage="Загружено" safeWrite=true
+	elseif not ok and type(isfile)=="function" then local checked,exists=pcall(isfile,path) safeWrite=checked and not exists end
+	end
+	local banner=box(page,"Training",12,0,312,91,card,14)
+	local heading=label(banner,14,5,280,23,"NNUE   /   SELF-PLAY",12,mint)
+	local stats=label(banner,14,26,293,35,"",18,white)
+	local status=label(banner,14,59,284,22,"",12,dim)
+	local bar=box(banner,"Progress",14,83,0,3,mint,1,11)
+	local toggle=btn(page,12,101,188,41,"Начать обучение",14)
+	local experience=btn(page,210,101,114,41,"Опыт",12)
+	local draw=btn(page,12,150,151,38,"Ничья",12)
+	local pace=btn(page,171,150,153,38,"Кадр",12)
+	local help=label(page,15,192,306,55,"",12,dim) help.TextWrapped=true
+	local running,serial=false,0
+	local function render()
+	heading.Text="NNUE   /   "..(running and "ТРЕНИРОВКА" or "SELF-PLAY")
+	stats.Text=Brain.games.." партий   ·   "..Brain.samples.." позиций"
+	status.Text=storage
+	toggle.Text=running and "Остановить" or "Начать обучение"
+	draw.Text="Избегать ничьих: "..(Brain.contempt>0 and "да" or "нет")
+	pace.Text=Brain.budget<.003 and "Цель 120 FPS" or "Цель 60 FPS"
+	help.Text="Обучение идёт на этой вкладке. Учитываются завершённые партии. "..(#workerPool.actors>0 and "Поиск с Actors." or "Локальный поиск.")
+	experience.Text=Brain.useExperience and "Опыт вкл." or "База NNUE" active(experience,Brain.useExperience)
+	active(toggle,not running) active(draw,Brain.contempt>0) active(pace,Brain.budget<.003) end
+	local function stop() if running then serial=serial+1 running=false render() end end
+	experience.Activated:Connect(function() Brain.useExperience=not Brain.useExperience resume=nil render() if b then think() end end)
+	draw.Activated:Connect(function() Brain.contempt=Brain.contempt==0 and 18 or 0 resume=nil render() if b then think() end end)
+	pace.Activated:Connect(function() Brain.budget=Brain.budget<.003 and .004 or .00165 render() end)
+	toggle.Activated:Connect(function()
+	if running then stop() return end
+	running=true serial=serial+1 local id=serial render()
+	task.spawn(function()
+	local slice=os.clock()
+	local function allow()
+		if os.clock()-slice>Brain.budget*.65 then task.wait() slice=os.clock() end
+		return gui.Parent~=nil and running and serial==id and tab==5 and not mini
+	end
+	while allow() do
+		local ok,reason,n=pcall(Brain.playGame,allow,function(ply,move)
+		if ply%4==1 and serial==id and gui.Parent then status.Text="Партия "..(Brain.games+1).."   /   "..ply.."   ·   "..move bar.Size=off(F(284*ply/128),3) end end)
+		if not ok then warn("LuChess training",reason) storage="Пауза из-за ошибки" break end
+		if not reason or not gui.Parent or serial~=id then break end
+		resume=nil
+		if safeWrite and type(writefile)=="function" then
+		local data=Brain.serialize()
+		local saved=pcall(writefile,path,data) local good,check=pcall(readfile,path) storage=saved and good and check==data and "Сохранено" or "В памяти сеанса" end
+		render() task.wait(.25)
+	end
+	if gui.Parent and serial==id then stop() end
+	end) end) render() return stop end
+	local haltTraining=learningPanel(pages[5])
+
 	local function sideName(s) return s == 1 and "белые" or s == -1 and "чёрные" or "авто" end
 	local function pretty(u)
 		local names = { q = "Ф", r = "Л", n = "К", b = "С" } local suffix = names[u:sub(5)]
@@ -4259,8 +4234,16 @@ local function launch()
 		marks[i] = o
 	end
 	local foldedOnce = false
+	local lastArrow
 	local function arrows()
-		for _, mark in ipairs(marks) do mark.Visible = false end
+	local pos=mode=="local" and boardBox.AbsolutePosition
+	local size=mode=="local" and boardBox.AbsoluteSize.X or 0
+	local visible=arrowOn and lastMove and g and (mode~="local" or not mini and tab==1 and arena.Visible)
+	if not visible then if lastArrow then for _,mark in ipairs(marks) do mark.Visible=false end lastArrow=nil end return end
+	local x,y=pos and pos.X or g.x,pos and pos.Y or g.y
+	if lastArrow and lastArrow.x==x and lastArrow.y==y and lastArrow.d==g.d and lastArrow.s==g.s and lastArrow.w==size and lastArrow.id==packMove(lastMove) and lastArrow.text==g.textOnly then return end
+	lastArrow={x=x,y=y,d=g.d,s=g.s,w=size,id=packMove(lastMove),text=g.textOnly}
+	if g.textOnly and not g.ruler then for _,mark in ipairs(marks) do mark.Visible=false end return end
 		if not arrowOn or not lastMove or not g then return end
 		if mode == "local" then
 			if mini or tab ~= 1 or not arena.Visible then return end
@@ -4282,7 +4265,7 @@ local function launch()
 		arrows()
 	end
 	local function update()
-		badge.Text=mode=="local" and "ТРЕНАЖЁР" or sfOn and (sfStatus=="активен" and "SF 19  /  ON" or sfStatus=="подключение" and "SF 19  /  …" or "LC  /  LOCAL") or "BOT   /   1.1"
+		badge.Text=mode=="local" and "ТРЕНАЖЁР" or sfOn and (sfStatus=="активен" and "SF 19  /  ON" or sfStatus=="подключение" and "SF 19  /  …" or "LC  /  LOCAL") or "BOT   /   1.2"
 		active(arrowBtn, arrowOn)
 		active(toggleHint, arrowOn)
 		toggleHint.Text = "Стрелка · " .. (arrowOn and "вкл" or "выкл") arrowBtn.Text = arrowOn and "Стрелка · вкл" or "Стрелка · выкл"
@@ -4320,7 +4303,7 @@ local title = lastMove and pretty(uci(lastMove)) or state.Text
 		task.defer(function()
 			local slice=os.clock()
 			local function alive()
-				if os.clock()-slice>.003 then task.wait() slice=os.clock() end
+				if os.clock()-slice>Brain.budget then task.wait() slice=os.clock() end
 				return gui.Parent~=nil and tab==2 and not mini and report==r and pos==b and #r.tail<pvCount
 			end
 			local ok,err=pcall(extend,pos,r.tail,45,alive,function()
@@ -4334,16 +4317,17 @@ local title = lastMove and pretty(uci(lastMove)) or state.Text
 	prevLine.Activated:Connect(function() linePage=math.max(0,linePage-1) update() end)
 	nextLine.Activated:Connect(function() linePage=linePage+1 update() end)
 	show = function(n)
+		if n~=5 or mini then haltTraining() end
 		local changed=tab~=n
 		tab = n strip.Visible = not mini fold.Visible = not mini close.Visible = not mini miniBtn.Visible = mini badge.Visible = not mini
 		arena.Visible = not mini and n == 1 and mode == "local"
 		for i, o in ipairs(pages) do o.Visible = not mini and i == n and not arena.Visible active(tabs[i], i == n) end
 		if changed then
-			animate(indicator,{Position=off(23+(n-1)*79,39)},.21)
+			animate(indicator,{Position=off(18+(n-1)*64,39)},.21)
 			if pages[n].Visible then pages[n].Position=off(0,101) animate(pages[n],{Position=off(0,94)},.2) end
 		end
 		if n==2 and not mini then expandView() end
-		badge.Text=mode=="local" and "ТРЕНАЖЁР" or "BOT   /   1.1"
+		badge.Text=mode=="local" and "ТРЕНАЖЁР" or "BOT   /   1.2"
 		update()
 		fit()
 	end
@@ -4391,10 +4375,15 @@ local title = lastMove and pretty(uci(lastMove)) or state.Text
 			"", " ###########",
 		},
 	}
+	local artPool={}
 	local function drawPiece(sqObj, p)
 		if sqObj.p == p then return end
-		sqObj.p = p
-		if sqObj.art then sqObj.art:Destroy() sqObj.art = nil end
+		if sqObj.art then
+	local pool=artPool[sqObj.p] or {} artPool[sqObj.p]=pool
+	sqObj.art.Visible=false pool[#pool+1]=sqObj.art sqObj.art=nil
+	end
+	sqObj.p=p
+	if artPool[p] and #artPool[p]>0 then local art=table.remove(artPool[p]) art.Parent=sqObj.button art.Visible=true sqObj.art=art return end
 		if p == 0 then return end
 		local art = box(sqObj.button, "Piece", 6, 7, 26, 24, bg, 0, 9) sqObj.art = art art.BackgroundTransparency = 1
 		for row, pattern in ipairs(sprites[A(p)]) do
@@ -4449,9 +4438,7 @@ local title = lastMove and pretty(uci(lastMove)) or state.Text
 		if mode ~= "local" or ended or b.s ~= g.s or promotion.Visible then return end
 		if selected and selected ~= i then
 			local options = {}
-			for _, m in ipairs(moves(b)) do
-				if m[1] == selected and m[2] == i then if m[3] then options[m[3]] = m else playLocal(m) return end end
-			end
+			for _, m in ipairs(moves(b)) do if m[1] == selected and m[2] == i then if m[3] then options[m[3]] = m else playLocal(m) return end end end
 			if next(options) then promotionMoves = options promotion.Visible = true return end
 		end
 		selected = (selected ~= i and b[i] * b.s > 0) and i or nil
@@ -4503,7 +4490,8 @@ local title = lastMove and pretty(uci(lastMove)) or state.Text
 			time = bot and math.min(0.75, times[timeIndex]) or times[timeIndex], depth = bot and math.min(depth, 5) or depth, book = bookOn,
 			profile=profile,legal=list,resume=resume and resume.board==board and resume.book==bookOn and resume or nil,
 		}
-										local resolved=false
+										if not bot and not book[key(board)] then Brain.dispatch(workerPool,board,settingsNow) end
+		local resolved=false
 		local function live() return gui.Parent~=nil and token==job and g and b==board end
 		local function publish(m,r,tag)
 			if not live() then return end
@@ -4544,7 +4532,7 @@ local title = lastMove and pretty(uci(lastMove)) or state.Text
 			if bot then task.wait(.27) end
 			if not live() or resolved then return end
 			local slice=os.clock()
-			local function alive() if os.clock()-slice>.005 then task.wait() slice=os.clock() end return live() and not resolved end
+			local function alive() if os.clock()-slice>Brain.budget then task.wait() slice=os.clock() end return live() and not resolved end
 			local function preview(d,m,v,stage)
 				if not bot and live() and not resolved then present(m,d,v,stage or "Уточняю ход") if d==0 and not settingsNow.resume then task.wait() slice=os.clock() end end
 			end
@@ -4642,6 +4630,7 @@ commit = function(grid, pos, one, two, restoreHistory)
 	autoReset()
 	local items = {} local sensor = { static = {}, events = {} }
 	function sensor.forget(o) sensor.static[o] = nil local e = sensor.events[o] if e then e:Disconnect() sensor.events[o] = nil end end
+	local dirty=true local watches={}
 	local function register(o)
 		if not o:IsDescendantOf(gui) then
 			if o:IsA("ImageLabel") or o:IsA("ImageButton") then
@@ -4649,10 +4638,17 @@ commit = function(grid, pos, one, two, restoreHistory)
 			elseif o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox") then
 				items[o] = 2
 			elseif o:IsA("Frame") or o:IsA("CanvasGroup") or o:IsA("ViewportFrame") or o:IsA("ScrollingFrame") then items[o] = 3 end
+	if items[o] then
+	dirty=true
+	if o.Changed and not watches[o] then watches[o]=o.Changed:Connect(function(prop)
+		if prop=="Text" or prop=="Image" or prop=="Visible" or prop=="Position" or prop=="AbsolutePosition" or prop=="Name" or prop=="Size" then dirty=true end
+	end) end
+	end
 		end
 	end
+	gui.Destroying:Connect(function() for _,conn in pairs(watches) do conn:Disconnect() end end)
 	local add = pg.DescendantAdded:Connect(register)
-	local remove = pg.DescendantRemoving:Connect(function(o) items[o] = nil sensor.forget(o) end)
+	local remove = pg.DescendantRemoving:Connect(function(o) if watches[o] then watches[o]:Disconnect() watches[o]=nil end if items[o] then dirty=true end items[o]=nil sensor.forget(o) end)
 	for _, o in ipairs(pg:GetDescendants()) do register(o) end
 	gui.Destroying:Connect(function() add:Disconnect() remove:Disconnect() for o in pairs(sensor.events) do sensor.forget(o) end end)
 	local lastJournal, lastBoard, historyMemo = nil, nil, {}
@@ -4728,7 +4724,10 @@ commit = function(grid, pos, one, two, restoreHistory)
 			if p then k = k .. "#" .. p end
 			list[#list + 1] = { key = k, x = x, y = y, w = w, p = p, z = z, piece = piece, object = object }
 		end
+		local batch=0
 		for o, kind in pairs(items) do
+			batch=batch+1
+			if batch%32==0 and os.clock()-sensor.slice>Brain.budget then task.wait() sensor.slice=os.clock() end
 			if o.Parent and visible(o) then
 				local z = o.AbsoluteSize local v = o.AbsolutePosition + z * 0.5 - gui.AbsolutePosition local path = o.Name local parent = o.Parent
 				local named, kindHint, sideHint
@@ -4875,7 +4874,7 @@ commit = function(grid, pos, one, two, restoreHistory)
 		while #rects > 16 do rects[#rects] = nil end
 		return filtered, labels, rects, metadata
 	end
-	local function breathe() local now = os.clock() if not sensor.slice or now - sensor.slice > 0.004 then task.wait() sensor.slice = os.clock() end end
+	local function breathe() local now = os.clock() if not sensor.slice or now - sensor.slice > Brain.budget then task.wait() sensor.slice = os.clock() end end
 	-- Poll only visible PlayerGui elements. Never dispatch clicks or server events.
 	local previousEpoch, pending, missing, suspended = -1, nil, nil, false local known = {}
 	local function autoCycle()
@@ -4961,11 +4960,12 @@ commit = function(grid, pos, one, two, restoreHistory)
 	end
 	task.defer(function()
 		local slice = os.clock()
-		learnBook(function() if gui.Parent and os.clock() - slice > 0.003 then task.wait() slice = os.clock() end end)
+		learnBook(function() if gui.Parent and os.clock() - slice > Brain.budget then task.wait() slice = os.clock() end end)
 	end)
-	local nextWarning = 0
+	local nextWarning,nextScan = 0,0
 	while gui.Parent do
-		if mode == "auto" then
+		if mode=="auto" and (dirty or pending or missing or not g or not pg.Changed or os.clock()>=nextScan) then
+			dirty=false nextScan=os.clock()+(g and g.direct and .05 or .095)
 			sensor.slice = os.clock() local ok, err = pcall(autoCycle)
 			if not ok and gui.Parent and mode == "auto" then
 				if os.clock() > nextWarning then warn("LuChess / scan / " .. tostring(err)) nextWarning = os.clock() + 4 end
@@ -4974,7 +4974,7 @@ commit = function(grid, pos, one, two, restoreHistory)
 				detail.Text = "Доступны встроенная доска и ввод FEN"
 			end
 		end
-		task.wait(mode == "local" and 0.18 or pending and .012 or g and .024 or .10)
+		task.wait(mode=="local" and .16 or pending and .012 or g and .016 or .10)
 	end
 end
 launch()
