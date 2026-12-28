@@ -1,5 +1,5 @@
--- LuChess 1.0 | Local bot training for Roblox / Luau
--- Board reader and search based on your Dogma 12.5. No web, disk or remote calls.
+-- LuChess 1.1 | Local bot training for Roblox / Luau
+-- Board reader and search based on your Dogma 12.5. Optional Stockfish 19 via local companion on 127.0.0.1 only.
 -- Run as a client script. Start a bot game on a 2D board or open the built-in trainer.
 -- Neural move policy 36 -> 24 -> 12 -> 1. Final decision by legal chess search.
 local A, F = math.abs, math.floor local N = { 21, 19, 12, 8, -21, -19, -12, -8 } local D = { 11, 9, -11, -9, 10, -10, 1, -1 }
@@ -15,78 +15,42 @@ local rays, leaps, near = {}, {}, {}
 for _, i in ipairs(S) do
 	local rr, nn, kk = {}, {}, {}
 	for _, d in ipairs(D) do
-		local j = i + d local row = {}
-		while j >= 21 and j <= 98 and j % 10 >= 1 and j % 10 <= 8 do row[#row + 1] = j j = j + d end
-		rr[#rr + 1] = row
+		local j = i + d local row = {} while j >= 21 and j <= 98 and j % 10 >= 1 and j % 10 <= 8 do row[#row + 1] = j j = j + d end rr[#rr + 1] = row
 		if row[1] then kk[#kk + 1] = row[1] end
 	end
 	for _, d in ipairs(N) do local j = i + d if j >= 21 and j <= 98 and j % 10 >= 1 and j % 10 <= 8 then nn[#nn + 1] = j end end
 	rays[i] = rr leaps[i] = nn near[i] = kk
 end
 local function hit(b, i, s)
-	if b[i - 10 * s + 1] == s or b[i - 10 * s - 1] == s then return true end
-	local knight = s * 2
-	if
-		b[i + 21] == knight
-		or b[i - 21] == knight
-		or b[i + 19] == knight
-		or b[i - 19] == knight
-		or b[i + 12] == knight
-		or b[i - 12] == knight
-		or b[i + 8] == knight
-		or b[i - 8] == knight
+	if b[i - 10 * s + 1] == s or b[i - 10 * s - 1] == s then return true end local knight = s * 2 if
+		b[i + 21] == knight or b[i - 21] == knight or b[i + 19] == knight
+		or b[i - 19] == knight or b[i + 12] == knight or b[i - 12] == knight
+		or b[i + 8] == knight or b[i - 8] == knight
 	then
 		return true
 	end
-	local king, queen, slider = 6 * s, 5 * s, 3 * s
-	local j, p
-	j = i + 11 p = b[j]
-	if p == king then return true end
-	while p == 0 do j = j + 11 p = b[j] end
-	if p == queen or p == slider then return true end
-	j = i + 9 p = b[j]
-	if p == king then return true end
-	while p == 0 do j = j + 9 p = b[j] end
-	if p == queen or p == slider then return true end
-	j = i - 11 p = b[j]
-	if p == king then return true end
-	while p == 0 do j = j - 11 p = b[j] end
-	if p == queen or p == slider then return true end
-	j = i - 9 p = b[j]
-	if p == king then return true end
-	while p == 0 do j = j - 9 p = b[j] end
-	if p == queen or p == slider then return true end
-	slider = 4 * s j = i + 10 p = b[j]
-	if p == king then return true end
-	while p == 0 do j = j + 10 p = b[j] end
-	if p == queen or p == slider then return true end
-	j = i - 10 p = b[j]
-	if p == king then return true end
-	while p == 0 do j = j - 10 p = b[j] end
-	if p == queen or p == slider then return true end
-	j = i + 1 p = b[j]
-	if p == king then return true end
-	while p == 0 do j = j + 1 p = b[j] end
-	if p == queen or p == slider then return true end
-	j = i - 1 p = b[j]
-	if p == king then return true end
-	while p == 0 do j = j - 1 p = b[j] end
+	local king, queen, slider = 6 * s, 5 * s, 3 * s local j, p j = i + 11 p = b[j]
+	if p == king then return true end while p == 0 do j = j + 11 p = b[j] end if p == queen or p == slider then return true end
+	j = i + 9 p = b[j] if p == king then return true end while p == 0 do j = j + 9 p = b[j] end
+	if p == queen or p == slider then return true end j = i - 11 p = b[j] if p == king then return true end
+	while p == 0 do j = j - 11 p = b[j] end if p == queen or p == slider then return true end j = i - 9 p = b[j]
+	if p == king then return true end while p == 0 do j = j - 9 p = b[j] end if p == queen or p == slider then return true end
+	slider = 4 * s j = i + 10 p = b[j] if p == king then return true end while p == 0 do j = j + 10 p = b[j] end
+	if p == queen or p == slider then return true end j = i - 10 p = b[j] if p == king then return true end
+	while p == 0 do j = j - 10 p = b[j] end if p == queen or p == slider then return true end j = i + 1 p = b[j]
+	if p == king then return true end while p == 0 do j = j + 1 p = b[j] end if p == queen or p == slider then return true end
+	j = i - 1 p = b[j] if p == king then return true end while p == 0 do j = j - 1 p = b[j] end
 	if p == queen or p == slider then return true end
 	return false
 end
 local function king(b)
-	if b.s == 1 and b.wk then return b.wk end
-	if b.s == -1 and b.bk then return b.bk end
+	if b.s == 1 and b.wk then return b.wk end if b.s == -1 and b.bk then return b.bk end
 	for _, i in ipairs(S) do if b[i] == 6 * b.s then return i end end
 end
 local function play(b, m)
-	local c = table.clone and table.clone(b) or {}
-	if not table.clone then for k, v in pairs(b) do c[k] = v end end
-	c.units = nil c.index = nil c.nn = nil
-	c.acc1 = nil c.acc2 = nil c.hash = nil
-	c.base = nil c.phase = nil c.rooks = nil
-	c.queens = nil c.ply = (b.ply or 0) + 1 local i, j, s = m[1], m[2], b.s
-	c.s, c.e, c[i], c[j] = -s, 0, 0, m[3] and m[3] * s or b[i]
+	local c = table.clone and table.clone(b) or {} if not table.clone then for k, v in pairs(b) do c[k] = v end end
+	c.units = nil c.index = nil c.nn = nil c.acc1 = nil c.acc2 = nil c.hash = nil c.base = nil c.phase = nil c.rooks = nil
+	c.queens = nil c.ply = (b.ply or 0) + 1 local i, j, s = m[1], m[2], b.s c.s, c.e, c[i], c[j] = -s, 0, 0, m[3] and m[3] * s or b[i]
 	if i == 25 or i == 95 or i == 21 or i == 28 or i == 91 or i == 98 then c[-i] = true end
 	if j == 21 or j == 28 or j == 91 or j == 98 then c[-j] = true end
 	c.prevPiece = A(b[i]) c.prevTo = j c.prevTake = b[j] ~= 0 or (b[i] == s and j == b.e)
@@ -95,35 +59,25 @@ local function play(b, m)
 		c.wk = j
 	elseif b[i] == -6 then c.bk = j end
 	if b[i] == s then
-		if j == b.e then c[j - 10 * s] = 0 end
-		if A(i - j) == 20 then c.e = i + 10 * s end
+		if j == b.e then c[j - 10 * s] = 0 end if A(i - j) == 20 then c.e = i + 10 * s end
 	elseif b[i] == 6 * s and A(i - j) == 2 then c[j > i and i + 3 or i - 4] = 0 c[(i + j) / 2] = 4 * s end
 	return c
 end
-local center = {}
-for _, i in ipairs(S) do center[i] = 7 - A(i % 10 - 4.5) - A(F(i / 10) - 5.5) end
+local center = {} for _, i in ipairs(S) do center[i] = 7 - A(i % 10 - 4.5) - A(F(i / 10) - 5.5) end
 local aligned, step, knightTo = {}, {}, {}
 for _, h in ipairs(S) do
-	local line, dir, jump = {}, {}, {}
-	for _, q in ipairs(leaps[h]) do jump[q] = true end
-	for k, row in ipairs(rays[h]) do for _, q in ipairs(row) do dir[q] = D[k] end end
-	step[h], knightTo[h] = dir, jump
-	for _, i in ipairs(S) do local f, r = A(i % 10 - h % 10), A(F(i / 10) - F(h / 10)) line[i] = f == r or f == 0 or r == 0 end
-	aligned[h] = line
+	local line, dir, jump = {}, {}, {} for _, q in ipairs(leaps[h]) do jump[q] = true end
+	for k, row in ipairs(rays[h]) do for _, q in ipairs(row) do dir[q] = D[k] end end step[h], knightTo[h] = dir, jump
+	for _, i in ipairs(S) do local f, r = A(i % 10 - h % 10), A(F(i / 10) - F(h / 10)) line[i] = f == r or f == 0 or r == 0 end aligned[h] = line
 end
 local function pinned(b, h, i, s)
-	local d = step[h][i]
-	if not d then return false end
-	local j = h + d
-	while b[j] == 0 do j = j + d end
-	if j ~= i then return false end
-	j = j + d
+	local d = step[h][i] if not d then return false end local j = h + d
+	while b[j] == 0 do j = j + d end if j ~= i then return false end j = j + d
 	while b[j] == 0 do j = j + d end
 	return b[j] == -5 * s or b[j] == -((A(d) == 1 or A(d) == 10) and 4 or 3) * s
 end
 local function fork(b, s, p, j)
-	if p == 1 then local a = j + 10 * s return (b[a - 1] or 0) * s <= -2 and (b[a + 1] or 0) * s <= -2 end
-	if p ~= 2 then return false end
+	if p == 1 then local a = j + 10 * s return (b[a - 1] or 0) * s <= -2 and (b[a + 1] or 0) * s <= -2 end if p ~= 2 then return false end
 	local count, check = 0, false
 	for _, k in ipairs(leaps[j]) do
 		local victim = -b[k] * s
@@ -136,17 +90,14 @@ local function fork(b, s, p, j)
 	return count >= 2 or check and count > 0
 end
 local function evasion(b, h, s)
-	local targets = {}
-	for _, j in ipairs(leaps[h]) do if b[j] == -2 * s then targets[j] = true return targets end end
+	local targets = {} for _, j in ipairs(leaps[h]) do if b[j] == -2 * s then targets[j] = true return targets end end
 	for j = h + 10 * s - 1, h + 10 * s + 1, 2 do if b[j] == -s then targets[j] = true return targets end end for k = 1, 8 do
-		local d = D[k] local j = h + d
-		while b[j] == 0 do j = j + d end
+		local d = D[k] local j = h + d while b[j] == 0 do j = j + d end
 		if b[j] == -5 * s or b[j] == -s * (k <= 4 and 3 or 4) then for q = h + d, j, d do targets[q] = true end return targets end
 	end
 end
 local function moves(b, tactical, one, inCheck, knownMove, checksOnly, forks, pool)
-	local l, s, h = {}, b.s, king(b) if knownMove then l.any = true end
-	local safe, discovered, unknown
+	local l, s, h = {}, b.s, king(b) if knownMove then l.any = true end local safe, discovered, unknown
 	local targets = inCheck and evasion(b, h, s) local enemy = checksOnly and (s == 1 and b.bk or b.wk)
 	local function add(i, j, p, double)
 		local x, y = b[i], b[j] local ep = x == s and j == b.e local capture = y ~= 0 or ep
@@ -161,31 +112,23 @@ local function moves(b, tactical, one, inCheck, knownMove, checksOnly, forks, po
 			elseif pc == 6 then
 				if A(i - j) ~= 2 then return end
 			else
-				local d = step[enemy][j]
-				if not d then return end
-				local straight = A(d) == 1 or A(d) == 10
+				local d = step[enemy][j] if not d then return end local straight = A(d) == 1 or A(d) == 10
 				if pc == 3 and straight or pc == 4 and not straight then return end
 			end
 		end
-		if unknown then safe = i ~= h and (not aligned[h][i] or not pinned(b, h, i, s)) unknown = false end
-		local ok
+		if unknown then safe = i ~= h and (not aligned[h][i] or not pinned(b, h, i, s)) unknown = false end local ok
 		if safe and not ep then
 			ok = true
 		elseif x == s * 6 and A(i - j) == 2 then
 			local rook, mid = j > i and i + 3 or i - 4, (i + j) / 2 b[i], b[rook], b[mid], b[j] = 0, 0, s * 4, x ok = not hit(b, j, -s)
 			b[i], b[rook], b[mid], b[j] = x, s * 4, 0, 0
 		else
-			b[i], b[j] = 0, x
-			if ep then b[j - 10 * s] = 0 end
-			ok = not hit(b, i == h and j or h, -s) b[i], b[j] = x, y
+			b[i], b[j] = 0, x if ep then b[j - 10 * s] = 0 end ok = not hit(b, i == h and j or h, -s) b[i], b[j] = x, y
 			if ep then b[j - 10 * s] = -s end
 		end
-		if not ok then return end
-		l.any = true
-		if one or tactical and not capture and not p and not double then return end
+		if not ok then return end l.any = true if one or tactical and not capture and not p and not double then return end
 		local weight = capture and 10000 + 10 * (V[A(y)] or 100) - V[A(x)] or 0 if double then weight = weight + 7000 end
-		if p then weight = weight + 12000 + V[p] end
-		if x == s * 6 and A(j - i) == 2 then weight = weight + 75 end
+		if p then weight = weight + 12000 + V[p] end if x == s * 6 and A(j - i) == 2 then weight = weight + 75 end
 		if A(x) < 5 then weight = weight + (center[j] - center[i]) * (A(x) == 2 and 9 or 5) end
 		if A(x) > 1 and (b[j + 10 * s - 1] == -s or b[j + 10 * s + 1] == -s) then weight = weight - (capture and 5 * V[A(x)] or 110) end
 		if A(x) == 3 and (i < 30 or i > 90) then weight = weight + 16 end
@@ -198,13 +141,10 @@ local function moves(b, tactical, one, inCheck, knownMove, checksOnly, forks, po
 		l[index] = u
 	end
 	local squares = b.units and b.units[s] or S for ix = 1, #squares do
-		local i = squares[ix]
-		if one and l.any then break end
-		local p = b[i] * s
+		local i = squares[ix] if one and l.any then break end local p = b[i] * s
 		if p > 0 then unknown = inCheck == false safe = false discovered = enemy and aligned[enemy][i] end
 		if p == 1 then
-			local a = i + 10 * s local promote = a < 30 or a > 90
-			local urgent = tactical and forks and (s == 1 and a >= 81 or s == -1 and a <= 38)
+			local a = i + 10 * s local promote = a < 30 or a > 90 local urgent = tactical and forks and (s == 1 and a >= 81 or s == -1 and a <= 38)
 			if b[a] == 0 and (not tactical or not l.any or promote or forks) then
 				if promote then for t = 5, 2, -1 do add(i, a, t) end else add(i, a, nil, urgent or forks and fork(b, s, 1, a)) end
 				if F(i / 10) == (s == 1 and 3 or 8) and b[a + 10 * s] == 0 then add(i, a + 10 * s, nil, forks and fork(b, s, 1, a + 10 * s)) end
@@ -222,23 +162,16 @@ local function moves(b, tactical, one, inCheck, knownMove, checksOnly, forks, po
 			else
 				local rr = rays[i] for k = p == 4 and 5 or 1, p == 3 and 4 or 8 do
 					local row = rr[k] for n = 1, #row do
-						local j = row[n]
-						if b[j] ~= 0 then if b[j] * s < 0 then add(i, j) end break end
-						if not tactical or not l.any then add(i, j) end
+						local j = row[n] if b[j] ~= 0 then if b[j] * s < 0 then add(i, j) end break end if not tactical or not l.any then add(i, j) end
 						if one and l.any then return l end
 					end
 				end
 			end
 			if p == 6 and (not tactical or not l.any) and i == (s == 1 and 25 or 95) and not b[-i] and not hit(b, i, -s) then
 				for t = -1, 1, 2 do
-					local r = t == 1 and i + 3 or i - 4
-					if
-						b[r] == 4 * s
-						and not b[-r]
-						and b[i + t] == 0
-						and b[i + 2 * t] == 0
-						and (t == 1 or b[i - 3] == 0)
-						and not hit(b, i + t, -s)
+					local r = t == 1 and i + 3 or i - 4 if
+						b[r] == 4 * s and not b[-r] and b[i + t] == 0
+						and b[i + 2 * t] == 0 and (t == 1 or b[i - 3] == 0) and not hit(b, i + t, -s)
 					then
 						add(i, i + 2 * t)
 					end
@@ -1165,8 +1098,7 @@ local function learningFeatures(b)
 	for _, i in ipairs(S) do
 		local p = b[i] local t = A(p)
 		if t > 0 then
-			local s = p > 0 and 1 or -1 local f = i % 10 local r = F(i / 10) - 1
-			local center = (7 - A(f - 4.5) - A(r - 4.5)) / 7
+			local s = p > 0 and 1 or -1 local f = i % 10 local r = F(i / 10) - 1 local center = (7 - A(f - 4.5) - A(r - 4.5)) / 7
 			if t == 1 then
 				x[1] = x[1] + s * center x[2] = x[2] + s * ((s == 1 and r or 9 - r) - 2) / 6
 			elseif t == 2 or t == 3 then
@@ -1280,8 +1212,7 @@ do
 	local function distribution(t, b, options)
 		local out, total, base = {}, 0, 0 local known = t.memory[positionKey(b)]
 		for i, m in ipairs(options) do
-			local f = features(b, m, true) local x = vector(b, m, f) local p = A(b[m[1]])
-			local v = (f.takes and 1.15 or 0)
+			local f = features(b, m, true) local x = vector(b, m, f) local p = A(b[m[1]]) local v = (f.takes and 1.15 or 0)
 				+ (f.recapture and 1.25 or 0)
 				+ (f.escape and 1.15 or 0)
 				+ (f.checks and 1.05 or 0)
@@ -1451,18 +1382,14 @@ local function remember(ctx, k, entry)
 				ctx.ring[j], expired = expired, ctx.ring[j]
 			end
 		end
-		if expired then ctx.tt[expired] = nil else ctx.count = ctx.count + 1 end
-		ctx.ring[index] = k ctx.slot = index % 24000 + 1
+		if expired then ctx.tt[expired] = nil else ctx.count = ctx.count + 1 end ctx.ring[index] = k ctx.slot = index % 24000 + 1
 	end
 	entry.age = ctx.pass ctx.tt[k] = entry
 end
 local function metrics(ctx)
-	ctx.prob = 0 ctx.multi = 0 ctx.iid = 0
-	ctx.auditNodes = 0 ctx.risk = 0 ctx.refutation = nil
-	ctx.pass = (ctx.pass or 0) + 1 ctx.singular = 0 ctx.nodes = 0
-	ctx.peak = 0 ctx.cuts = 0 ctx.pruned = 0
-	ctx.reduced = 0 ctx.hits = 0 ctx.pawnHits = 0
-	ctx.repeatCount = 0 ctx.tendency = {} ctx.rootScores = {}
+	ctx.prob = 0 ctx.multi = 0 ctx.iid = 0 ctx.auditNodes = 0 ctx.risk = 0 ctx.refutation = nil
+	ctx.pass = (ctx.pass or 0) + 1 ctx.singular = 0 ctx.nodes = 0 ctx.peak = 0 ctx.cuts = 0 ctx.pruned = 0
+	ctx.reduced = 0 ctx.hits = 0 ctx.pawnHits = 0 ctx.repeatCount = 0 ctx.tendency = {} ctx.rootScores = {}
 	ctx.path = {} ctx.previous = {}
 end
 local function shift(b, x, i, j)
@@ -1489,8 +1416,7 @@ local function apply(b, m)
 			other[#other] = nil
 			index[q] = nil
 		end
-		local own = b.units[s] local slot = index[i] own[slot] = j
-		index[j], index[i] = slot, nil
+		local own = b.units[s] local slot = index[i] own[slot] = j index[j], index[i] = slot, nil
 		if x == s * 6 and A(i - j) == 2 then local a, z = j > i and i + 3 or i - 4, (i + j) / 2 own[index[a]] = z index[z], index[a] = index[a], nil end
 	end
 	if b.hash then
@@ -1529,17 +1455,14 @@ end
 local function undo(b, m)
 	local i, j, s = m[1], m[2], -b.s
 	if b.units then
-		local index = b.index local own = b.units[s] own[index[j]] = i
-		index[i], index[j] = index[j], nil
+		local index = b.index local own = b.units[s] own[index[j]] = i index[i], index[j] = index[j], nil
 		if b.prevTake then
-			local q = m.y ~= 0 and j or j - 10 * s local other = b.units[-s] local slot = m.removed
-			local last = other[slot]
+			local q = m.y ~= 0 and j or j - 10 * s local other = b.units[-s] local slot = m.removed local last = other[slot]
 			if last then other[#other + 1] = last index[last] = #other end
 			other[slot] = q index[q] = slot
 		elseif m.x == s * 6 and A(i - j) == 2 then local a, z = j > i and i + 3 or i - 4, (i + j) / 2 own[index[z]] = a index[a], index[z] = index[z], nil end
 	end
-	b.half = m.half b.hash = m.hash b.acc1 = m.a1
-	b.acc2 = m.a2
+	b.half = m.half b.hash = m.hash b.acc1 = m.a1 b.acc2 = m.a2
 	if b.base then
 		if m[3] then
 			material(b, s * m[3], j, -1)
@@ -1549,9 +1472,7 @@ local function undo(b, m)
 			material(b, m.y, j, 1)
 		elseif m.x == s and j == m.ep then material(b, -s, j - 10 * s, 1) end
 	end
-	b.prevTo = m.prev b.prevTake = m.take b.prevPiece = m.piece
-	b.ply = m.ply b.s = s b.e = m.ep
-	b[i] = m.x b[j] = m.y
+	b.prevTo = m.prev b.prevTake = m.take b.prevPiece = m.piece b.ply = m.ply b.s = s b.e = m.ep b[i] = m.x b[j] = m.y
 	b[-i] = m.left
 	b[-j] = m.right
 	if m.x == s and j == m.ep then
@@ -1582,8 +1503,7 @@ local function exchange(b, m)
 	local take = ep and 100 or V[A(y)] or 0 local gain = { take + (m[3] and V[m[3]] - 100 or 0) } local removed = { i }
 	local pieces = { x }
 	if ep then b[j - 10 * s] = 0 end
-	b[i] = 0 local occupant = m[3] and s * m[3] or x b[j] = occupant
-	local side = -s for n = 2, 16 do
+	b[i] = 0 local occupant = m[3] and s * m[3] or x b[j] = occupant local side = -s for n = 2, 16 do
 		local best, cost = nil, 10001
 		local function offer(q)
 			local p = b[q]
@@ -1607,8 +1527,7 @@ local function exchange(b, m)
 		end
 		if not best then break end
 		if cost == 10000 then
-			local kingPiece = b[best] b[best] = 0 local saved = b[j]
-			b[j] = kingPiece local unsafe = hit(b, j, -side) b[j] = saved
+			local kingPiece = b[best] b[best] = 0 local saved = b[j] b[j] = kingPiece local unsafe = hit(b, j, -side) b[j] = saved
 			b[best] = kingPiece if not unsafe then gain[n] = V[A(occupant)] - gain[n - 1] end
 			break
 		end
@@ -1795,8 +1714,7 @@ local function search(b, d, a, beta, n, tick, pv, ctx, nullBranch, exclude)
 				b.prevTo = nil b.prevTake = false b.prevPiece = nil
 				ctx.previous[n + 1] = nil
 				local v = search(b, d - 3 - F(d / 5) - math.min(2, F((static - beta) / 185)), -beta, 1 - beta, n + 1, tick, nil, ctx, true)
-				b.s = -b.s b.e = ep b.prevTo = pt
-				b.prevTake = pk b.prevPiece = pp
+				b.s = -b.s b.e = ep b.prevTo = pt b.prevTake = pk b.prevPiece = pp
 				if not v then return nil end
 				if -v >= beta and A(v) < 90000 then
 					local verified = beta
@@ -1819,8 +1737,7 @@ local function search(b, d, a, beta, n, tick, pv, ctx, nullBranch, exclude)
 		a = math.max(a, best)
 	end
 	if not old and not narrow and n > 0 and d >= 5 and not check and not nullBranch and not exclude and not ctx.testing and not ctx.seedSearch then
-		ctx.seedSearch = true ctx.iid = ctx.iid + 1 local seed = search(b, d - 2, a, beta, n, tick, nil, ctx, false)
-		ctx.seedSearch = nil
+		ctx.seedSearch = true ctx.iid = ctx.iid + 1 local seed = search(b, d - 2, a, beta, n, tick, nil, ctx, false) ctx.seedSearch = nil
 		if not seed then return nil end
 		old = ctx.tt[k]
 	end
@@ -1891,7 +1808,10 @@ local function search(b, d, a, beta, n, tick, pv, ctx, nullBranch, exclude)
 			if b.prevTake and j == b.prevTo then u.w = u.w + 1200 end
 		else
 			if not quiet and b[j] == 0 and not u[3] and A(b[i]) ~= 6 then u.w = u.w + (pst[b[i]][j] - pst[b[i]][i]) * b.s end
-			if n <= 3 and b[j] ~= 0 and V[A(b[i])] > V[A(b[j])] then local ex = exchange(b, u) if ex < 0 then u.w = u.w - 13000 + ex end end
+			if n<=3 and b[j]~=0 then
+				if b.prevTake and j==b.prevTo then u.w=u.w+1100 end
+				if V[A(b[i])]>V[A(b[j])] then local ex=exchange(b,u) if ex<0 then u.w=u.w-13000+ex end end
+			end
 			if n <= 3 and b.s == ctx.bot and ctx.profile and ctx.profile.n >= 3 and d >= 2 then
 				local id = routeKey(b, u) * 100 + (b.prevPiece or 0) local cheap = ctx.tendency[id]
 				if not cheap then
@@ -1982,8 +1902,9 @@ local function search(b, d, a, beta, n, tick, pv, ctx, nullBranch, exclude)
 	for idx, u in ipairs(l) do
 		if lazy then local bestIndex = idx for j = idx + 1, #l do if l[j].w > u.w then u = l[j] bestIndex = j end end l[bestIndex], l[idx] = l[idx], u end
 		local code = u[1] * 100 + u[2]
-		local skip = not ctx.audit and quiet and d <= 0 and b.phase > 1800 and not u[3] and b[u[2]] ~= 0 and best + V[A(b[u[2]])] + 180 < a
-		if quiet and not ctx.audit and not skip and not u[3] and b[u[2]] ~= 0 then
+		local recapture=b.prevTake and u[2]==b.prevTo and b[u[2]]~=0
+		local skip = not recapture and not ctx.audit and quiet and d <= 0 and b.phase > 1800 and not u[3] and b[u[2]] ~= 0 and best + V[A(b[u[2]])] + 180 < a
+		if quiet and not recapture and not ctx.audit and not skip and not u[3] and b[u[2]] ~= 0 then
 			local i, j = u[1], u[2]
 			if V[A(b[i])] > V[A(b[j])] and (n > 1 or d < 0) and exchange(b, u) < -110 then skip = true end
 		end
@@ -2014,7 +1935,10 @@ local function search(b, d, a, beta, n, tick, pv, ctx, nullBranch, exclude)
 				ctx.pruned = ctx.pruned + 1
 				undo(b, u)
 			else
-				local ext = singular and singular[1] == from and singular[2] == to and singular[3] == u[3] and 1 or 0 local reduce = not ctx.audit
+				local ext = singular and singular[1] == from and singular[2] == to and singular[3] == u[3] and 1 or 0
+				if n<=4 and d==1 and not narrow and not nullBranch and not ctx.quick and
+					(recapture and A(u.y)>=3 or pc==1 and not u[3] and (u.x==1 and to>80 or u.x==-1 and to<40)) then ext=1 end
+				local reduce = not ctx.audit
 					and ext == 0
 					and (d >= 3 or d == 2 and narrow and idx > 6)
 					and idx > (n == 0 and 5 or narrow and 2 or 4)
@@ -2708,13 +2632,12 @@ local function principal(board, m, d, ctx)
 end
 local experience = {}
 local function plan(board, speed, ctx, tick, progress)
-	local cfg = modes[speed] local list = moves(board)
+	local cfg = modes[speed] local list = ctx.legal or moves(board)
 	if not list.any then return nil, hit(board, king(board), -board.s) and "Мат" or "Пат" end
 	if (board.half or 0) >= 100 or dead(board) or ctx.profile and (ctx.profile.seen[key(board)] or 0) >= 3 then return nil, "Ничья" end
 	metrics(ctx)
 	ctx.seen = ctx.profile and ctx.profile.seen or nil ctx.finished = nil ctx.cautious = speed == 3
-	ctx.rank = nil ctx.collect = true ctx.fastRoot = true
-	ctx.firstPass = nil ctx.partialDepth = nil ctx.completedScores = nil
+	ctx.rank = nil ctx.collect = true ctx.fastRoot = true ctx.firstPass = nil ctx.partialDepth = nil ctx.completedScores = nil
 	local begin = os.clock() local k = key(board) local opening = book[k]
 	if ctx.noBook then opening = nil end local first = opening and not orderingOnly[k] and notation(board, opening)
 	local choice, score, depth, stable = nil, nil, 0, 0 local hint = experience[k]
@@ -2748,8 +2671,7 @@ local function plan(board, speed, ctx, tick, progress)
 			if not old or depth > old.d or depth == old.d and old.u ~= uci(m) then experience[k] = { u = uci(m), d = depth } end
 		end
 		shortlist(uci(m), v, depth, why)
-		local elapsed = math.max(0.0001, os.clock() - begin) ctx.collect = false ctx.rank = nil
-		ctx.fastRoot = false
+		local elapsed = math.max(0.0001, os.clock() - begin) ctx.collect = false ctx.rank = nil ctx.fastRoot = false
 		return m,
 			why,
 			{
@@ -2783,8 +2705,7 @@ local function plan(board, speed, ctx, tick, progress)
 		local m = notation(board, ready.u)
 		if m then
 			for _, x in ipairs(ready.pool or {}) do record(x.u, x.v, x.d) end
-			seed = ready.d depth = seed choice = m
-			last = ready.u score = ready.v pv = ready.pv
+			seed = ready.d depth = seed choice = m last = ready.u score = ready.v pv = ready.pv
 		end
 	end
 	if seed == 0 and first and speed == 1 and (board.ply or 0) < 6 and not (ctx.seen and ctx.seen[k] and ctx.seen[k] > 1) then
@@ -3335,8 +3256,7 @@ do
 			learned[k] = pos[i]
 		end
 		for k in pairs(shared) do learned[k] = nil end
-		g.map = learned g.shape = true g.reference = pos
-		g.allowed = allowed
+		g.map = learned g.shape = true g.reference = pos g.allowed = allowed
 		return pos
 	end
 	function Vision.track(g, pos, images)
@@ -3454,11 +3374,7 @@ do
 				if p == 6 then if wk then return end wk = i end
 				if p == -6 then if bk then return end bk = i end
 				if A(p) == 1 and (i < 30 or i > 90) then return end
-				if p > 0 then
-					n1 = n1 + 1
-				else
-					n2 = n2 + 1
-				end
+				if p > 0 then n1 = n1 + 1 else n2 = n2 + 1 end
 				if p == 1 then
 					p1 = p1 + 1
 				elseif p == -1 then p2 = p2 + 1 end
@@ -3535,8 +3451,7 @@ do
 				if u >= 0 and u <= 7 and v >= 0 and v <= 7 and A(x - u) < 0.24 and A(y - v) < 0.24 and record[cell(u, v, frame.s)] ~= p then return end
 			end
 		end
-		frame.direct = true frame.source = "Журнал" frame.player = labels.player or frame.s
-		frame.reference = record frame.map = map
+		frame.direct = true frame.source = "Журнал" frame.player = labels.player or frame.s frame.reference = record frame.map = map
 		if not old then
 			local items = sample(frame, list, {}, record)
 			if items and #items >= 2 then if not bind(frame, items, record, {}) then pattern(frame, items, record, nil, true) end Vision.track(frame, record, items) end
@@ -3693,8 +3608,7 @@ do
 		if pos and Vision.valid(pos) and #typed == 0 and most <= 6 and view and source == "Журнал" and (pos.ply or 0) >= 1 then
 			for _, grid in ipairs(grids) do
 				if grid.priority == 12 and grid.s == view then
-					grid.textOnly = true grid.ruler = true grid.player = labels.player or view
-					grid.map = {} grid.source = "Журнал и координаты"
+					grid.textOnly = true grid.ruler = true grid.player = labels.player or view grid.map = {} grid.source = "Журнал и координаты"
 					return grid, pos, grid.source
 				end
 			end
@@ -3978,6 +3892,94 @@ do
 		local b = build(row[1]) local options = {} for i = 2, #row do options[#options + 1] = row[i] end
 		index[key(b)] = { position = b, options = options, engine = "19" }
 	end
+	-- Additional verified positions from local SF19. Prefer the original deeper entry on transpositions.
+	local more=[=[
+a2a3e7e5 c2c4g8e7g1f3b8c6d2d4e5e4f3g5 10 -7 a2a4e7e5 e2e4g8f6g1f3f6e4f3e5d7d5d2d4f8d6f1d3b8c6e5c6b7c6 11 -18 b1a3e7e5 g2g3d7d5d2d3f8b4c1d2b4a3b2a3 11 -58 b1c3d7d5 d2d4g8f6c1f4c7c6e2e3d8b6f1d3b6b2g1e2b2a3e1g1a3a5 12 10 b1c3d7d5d2d4 g8f6c1f4c7c6e2e3c8f5f1d3e7e6d3f5 9 -4 b2b3d7d5c1b2c8g4 d2d4g8f6b1c3g4f5f2f3 12 -5 b2b3d7d5c1b2c8g4g1f3 e7e6e2e3g8f6f1e2g4h5e1g1f8d6c2c4 12 -2 b2b3d7d5c1b2c8g4g2g3 b8c6d2d4d8d7f1g2e8c8h2h3g4h5b1d2f7f6 10 7 b2b3d7d5c1b2c8g4g2g3b8c6 d2d4e7e6f1g2h7h5g1f3g4f3g2f3h5h4e2e4 10 0 b2b3e7e5 c1b2b8c6c2c4g8f6b1c3d7d5c4d5f6d5g1f3d5c3d2c3 10 -8 b2b3e7e5c1b2 b8c6c2c4g8f6g1f3 11 23 b2b4e7e5 c1b2f8b4b2e5g8f6g1f3d7d5e5b2b4a5e2e3e8g8f1e2 12 -35 b2b4e7e5a2a3 d7d5c1b2b8d7e2e3a7a5b4b5g8f6c2c4f8d6d2d4e5d4b2d4 13 29 c2c3g8f6 d2d4e7e6c1f4c7c5e2e3c5d4e3d4d8b6 10 11
+c2c4c7c5b1c3g8f6 g1f3e7e6e2e4b8c6d2d4c5d4f3d4f8c5d4b3c5b4f1d3d7d5 11 19 c2c4c7c5g1f3b8c6d2d4 c5d4f3d4g8f6b1c3e7e6g2g3c6a5f1g2a5c4e1g1c4a5 12 -23 c2c4c7c5g1f3b8c6d2d4c5d4 f3d4g8f6b1c3d7d5c4d5f6d5d4c6b7c6c1d2e7e5e2e4 10 32 c2c4c7c5g1f3g8f6 b1c3b8c6d2d4c5d4f3d4e7e6g2g3f8c5d4c6d7c6 10 20 c2c4c7c5g1f3g8f6b1c3 b8c6d2d4c5d4f3d4d8b6e2e3g7g6f1e2 10 -20 c2c4e7e5a2a3g8f6b1c3 d7d5c4d5f6d5g1f3d5c3b2c3f8d6d2d4d8e7e2e4e8g8f1e2 12 6 c2c4e7e5a2a4g8f6 d2d3d7d5c4d5f6d5g1f3b8c6g2g3c8e6f1g2f7f6a4a5d8d7 10 -66 c2c4e7e5a2a4g8f6g1f3 e5e4f3d4b8c6d4c6d7c6d2d4e4d3e2d3c8g4f1e2d8d7e2g4 14 94 c2c4e7e5b1a3g8f6 d2d3d7d5c4d5d8d5c1d2f8a3b2a3 11 -65 c2c4e7e5b1a3g8f6d2d3 f8b4c1d2b4a3b2a3e8g8e2e4d7d6 9 59 c2c4e7e5b1a3g8f6d2d3b8c6 g1f3f8b4c1d2b4a3b2a3d8e7g2g3e5e4d3e4f6e4f1g2e7a3 11 -57 c2c4e7e5b1c3g8f6g1f3b8c6e2e3 f8b4d1c2e8g8f1e2f8e8e1g1e5e4f3e1b4c3c2c3 10 7 c2c4e7e5b1c3g8f6g1f3b8c6g2g3d7d5c4d5f6d5 f1g2d5b6e1g1f8e7a2a4a7a5d2d4e5d4c3b5e8g8 11 7 c2c4e7e5b1c3g8f6g1f3b8c6g2g3f8b4 c3d5e8g8 8 24
+c2c4e7e5b1c3g8f6g1f3b8c6g2g3f8b4f1g2 e8g8e1g1e5e4f3g5b4c3b2c3f8e8d1c2d7d5c4d5d8d5 10 -13 c2c4e7e5b2b3g8f6 c1b2b8c6g1f3e5e4f3d4f8c5d4c6d7c6e2e3c8g4 12 -19 c2c4e7e5b2b3g8f6c1b2 b8c6a2a3d7d5c4d5f6d5e2e3f8d6b3b4e8g8b4b5c6b8b1c3 11 16 c2c4e7e5b2b4f8b4 g1f3d7d6g2g3c7c5f1g2b8c6e1g1g8e7 12 -138 c2c4e7e5b2b4f8b4c1b2 d7d6e2e3g8f6f1e2c8f5g1f3c7c5 12 132 c2c4e7e5b2b4f8b4c1b2d7d6 e2e3g8f6g1f3e8g8f1e2b4a5e1g1c7c5d2d4 13 -141 c2c4e7e5c4c5f8c5 e2e3b8c6a2a3a7a5g1f3d8e7f1e2 13 -241 c2c4e7e5c4c5f8c5b1c3 d7d5e2e3d5d4c3e4c5b6g1f3g8f6d1c2b8c6f1b5d8d5b5c6 14 254 c2c4e7e5c4c5f8c5b1c3b8c6 g1f3d7d5f3e5c5f2e1f2c6e5d2d4e5g6f2e1c7c6e2e3d8h4 14 -211 c2c4e7e5d1a4g8f6 b1c3b8c6g1f3f8e7e2e3e8g8d2d4e5e4 12 -22 c2c4e7e5d1a4g8f6b1c3 b8c6g1f3h7h6d2d3f8c5e2e3e8g8f1e2d7d5c4d5f6d5 10 14 c2c4e7e5d1b3g8f6 b1c3b8c6e2e3f8c5g1f3e8g8d2d3d7d6b3c2f8e8f1e2a7a5 13 -10 c2c4e7e5d1b3g8f6b1c3 b8c6e2e3g7g6f1e2f8g7g1f3e8g8e1g1f8e8d2d3d7d6c1d2 13 9 c2c4e7e5d1c2g8f6 b1c3d7d5c4d5f6d5g1f3b8c6e2e3d5b4c2b1g7g6a2a3 11 -16
+c2c4e7e5d1c2g8f6b1c3 b8c6e2e3d7d5c4d5c6b4c2b1b4d5g1f3d5c3b2c3e5e4f3g5 11 14 c2c4e7e5d2d3g8f6 g1f3b8c6e2e3d7d5c4d5d8d5 11 7 c2c4e7e5d2d3g8f6g1f3 b8c6a2a3d7d5c4d5f6d5e2e3f7f6f1e2 12 6 c2c4e7e5d2d4e5d4 d1d4b8c6d4e3f8e7e3d2g8f6b1c3e8g8e2e3f8e8 11 -16 c2c4e7e5d2d4e5d4d1d4 g8f6c1g5f8e7b1c3d7d6e2e4e8g8 11 11 c2c4e7e5e2e3g8f6 b1c3f8b4g1e2e8g8e2g3f8e8f1e2c7c6d2d4e5d4d1d4d7d5 12 2 c2c4e7e5e2e3g8f6b1c3 f8b4g1e2e8g8a2a3b4c3e2c3d7d5c4d5f6d5d1c2d5c3d2c3 11 3 c2c4e7e5f2f3d8h4 g2g3h4c4b1c3g8f6e2e4c4c5f3f4b8c6f4e5c5e5 11 -95 c2c4e7e5f2f3d8h4g2g3 h4c4b1c3g8f6e2e3c4e6f1h3e6b6g1e2b8c6 13 125 c2c4e7e5f2f4e5f4 g1f3f8e7g2g3f4g3h2g3g8f6 11 -117 c2c4e7e5f2f4e5f4g1f3 f8e7e2e4f4e3d2d4d7d5c1e3g8f6f1d3d5c4d3c4e8g8 11 109 c2c4e7e5g1f3e5e4 f3d4b8c6e2e3g8f6b1c3c6d4e3d4d7d5d2d3f8b4a2a3 11 -14 c2c4e7e5g1f3e5e4f3d4 b8c6e2e3c6d4e3d4d7d5d2d3f8b4b1c3g8f6f1e2e4d3e2d3 15 16 c2c4e7e5g1h3g8f6 b1c3b8c6c3d5f6d5 10 -50
+c2c4e7e5g1h3g8f6b1c3 b8c6g2g3d7d5c4d5f6d5f1g2c8e6h3g5d8g5c3d5 9 50 c2c4e7e5g2g3g8f6 f1g2c7c6g1f3e5e4f3d4d7d5c4d5d8d5 11 13 c2c4e7e5g2g4d7d5c4d5 d8d5g1f3c8g4b1c3d5d6d1a4g4d7a4b3b8c6b3b7a8d8f1g2 11 113 c2c4e7e5h2h3g8f6 d2d3d7d5c4d5f6d5e2e4f8b4c1d2b4d2d1d2 10 -19 c2c4e7e5h2h3g8f6d2d3 d7d5c4d5f6d5e2e4f8b4c1d2b4d2d1d2d5e7 10 17 c2c4e7e5h2h4g8f6 b1c3f8b4c3d5f6d5c4d5e8g8g1f3d7d6d1c2 9 -37 c2c4e7e5h2h4g8f6d2d3 c7c6g1f3f6g4e2e3 8 84 d2d3g8f6 c2c4b8c6g1f3e7e5c1g5d7d5c4d5d8d5b1c3d5a5g5f6g7f6 8 -3 d2d3g8f6e2e4 e7e5g2g3b8c6f1g2d7d5e4d5f6d5g1f3f8c5e1g1 13 6 d2d4c7c5d4d5g8f6 b1c3g7g6e2e4d7d6h2h3f8g7g1f3e8g8f1d3e7e6e1g1e6d5 12 71 d2d4c7c5d4d5g8f6b1c3 g7g6e2e4d7d6f1c4f8g7g1f3c8g4h2h3g4f3d1f3b8d7a2a4 13 -74 d2d4c7c5d4d5g8f6b1c3g7g6 e2e4d7d6g1f3f8g7h2h3a7a6a2a4e7e6f1c4e6d5c4d5e8g8 12 77 d2d4d7d5a2a3c7c6 b1c3g8f6g1f3c8f5f3h4e7e6h4f5e6f5e2e3 11 -2 d2d4d7d5a2a3c7c6e2e3 c8f5c2c4e7e6d1b3d8b6b3b6a7b6b1c3b8d7c4d5e6d5 12 5
+d2d4d7d5a2a3c7c6e2e3c8f5 c2c4e7e6d1b3d8b6b3b6a7b6f2f3g8f6b1c3f5c2c4d5f6d5 13 3 d2d4d7d5a2a4c8f5 c2c3c7c6g1f3e7e6b1d2h7h6d1b3d8c7a4a5 10 -5 d2d4d7d5a2a4c8f5c1f4 e7e6e2e3f8d6f4d6d8d6c2c3c7c5g1f3g8f6f1b5b8c6e1g1 13 10 d2d4d7d5a2a4c8f5c1f4c7c5 g1f3e7e6e2e3g8f6f1e2f8e7d4c5e7c5 12 -12 d2d4d7d5b1a3e7e6 c2c3b8d7c1f4f8a3b2a3g8f6e2e3c7c5f1d3e8g8a1c1 11 -32 d2d4d7d5b1a3e7e6e2e3 c7c5g1f3g8f6c2c4b8c6f1e2c5d4f3d4 12 39 d2d4d7d5b1c3g8f6 c1f4c8f5e2e3c7c6f1d3e7e6g1f3 12 1 d2d4d7d5b1c3g8f6c1f4 c8f5g1f3c7c6f3h4e7e6e2e3f5g6 13 0 d2d4d7d5b1d2g8f6 g1f3e7e6e2e3f8e7f1e2e8g8e1g1b7b6b2b3c7c5c1b2 11 2 d2d4d7d5b1d2g8f6g1f3 e7e6e2e3b7b6f1d3c8b7e1g1f8e7b2b3e8g8c1b2 10 0 d2d4d7d5b2b3c7c5 e2e3c5d4e3d4b8c6g1f3c8f5f1e2g8f6 11 -9 d2d4d7d5b2b3c7c5e2e3 c5d4e3d4b8c6f1e2g7g6g1f3g8f6e1g1f8g7h2h3 13 19 d2d4d7d5b2b3c7c5e2e3c5d4 e3d4b8c6f1e2g8f6g1f3c8g4e1g1e7e6h2h3g4h5c2c4f8d6 12 -23 d2d4d7d5b2b4e7e5 d4e5f8b4c2c3b4a5g1f3g8e7g2g3e8g8f1g2f8e8e1g1 11 -69
+d2d4d7d5b2b4e7e5d4e5 f8b4c1d2d8e7g1f3b8c6d2b4e7b4b1d2b4c3 11 73 d2d4d7d5c1d2c7c5 d4c5g8f6e2e3e7e6b2b4a7a5c2c3b7b6c5b6d8b6 10 -9 d2d4d7d5c1d2c7c5e2e3 c5d4e3d4b8c6f1b5g8f6b1c3 10 16 d2d4d7d5c1d2c7c5e2e3e7e6 c2c4d5c4g1f3g8f6f1c4c5d4e3d4a7a6b1c3b7b5c4b3c8b7 12 -9 d2d4d7d5c1e3c7c5 c2c4g8f6g1f3b8c6b1c3c5d4e3d4d5c4 10 -28 d2d4d7d5c1e3c7c5c2c3 g8f6b1d2b8c6g1f3c8f5d4c5e7e5b2b4f6g4 10 37 d2d4d7d5c1f4e7e6 g1f3f8d6e2e3g8f6b1d2e8g8f1d3c7c5d4c5d6c5e1g1c5d6 12 16 d2d4d7d5c1f4e7e6g1f3 f8d6f4d6c7d6e2e3g8f6f1d3b8c6e1g1 9 -5 d2d4d7d5c1f4e7e6g1f3g8f6 e2e3f8d6b1d2e8g8f1d3b7b6f3e5c8a6 11 12 d2d4d7d5c1f4g8f6e2e3c7c5c2c3b8c6b1d2 d8b6g1f3b6b2a1b1b2c3f1b5c5d4e3d4c8f5b1b3 11 0 d2d4d7d5c1f4g8f6e2e3c7c5c2c3b8c6b1d2d8b6 d1b3c5c4b3c2g7g6b2b3c8f5c2d1f6h5 10 0 d2d4d7d5c1f4g8f6e2e3c7c5d4c5 e7e6b2b4b7b6c5b6d8b6c2c3a7a5b4b5 9 0 d2d4d7d5c1f4g8f6e2e3c7c5g1f3 b8c6f1b5c5d4e3d4c8g4e1g1e7e6h2h3g4h5b1d2f8d6f4d6 11 -6 d2d4d7d5c1g5b8c6g1f3 f7f6g5h4g7g5h4g3h7h5h2h4g5g4 9 13
+d2d4d7d5c1h6g8h6 b1c3e7e6d1d2f7f5f2f3 13 -808 d2d4d7d5c1h6g8h6d1d2 h6g4b1c3g4f6e1c1 13 803 d2d4d7d5c1h6g8h6d1d2e7e6 b1c3c7c5d4c5f8c5e1c1e8g8e2e4d5d4c3b5c5b6 13 -837 d2d4d7d5c2c3e7e6 c1f4f8d6f4d6c7d6b1d2g8f6g1f3b8c6e2e3 9 0 d2d4d7d5c2c3e7e6c1f4 g8f6b1d2f8d6e2e3e8g8f1d3c7c5g1f3d6f4e3f4d8b6 13 -8 d2d4d7d5c2c4c7c6g1f3g8f6b1c3d5c4 a2a4c8f5f3e5b8d7e5c4 10 34 d2d4d7d5c2c4c7c6g1f3g8f6b1c3d5c4a2a4 c8f5f3h4e7e6e2e3f8b4f1c4e8g8e1g1b8d7h4f5e6f5 12 -21 d2d4d7d5c2c4c7c6g1f3g8f6e2e3 c8f5c4d5c6d5b1c3e7e6d1b3d8b6b3b6a7b6f3e5b8c6 11 -32 d2d4d7d5c2c4c7c6g1f3g8f6e2e3e7e6 f1d3b8d7b1c3f8d6e3e4d5e4c3e4f6e4d3e4e6e5 12 38 d2d4d7d5c2c4c7c6g1f3g8f6e2e3e7e6d1c2 b8d7b2b3f8d6c1b2e8g8f1d3 9 -27 d2d4d7d5c2c4d5c4e2e4 e7e5g1f3f8b4b1c3e5d4f3d4 9 -53 d2d4d7d5c2c4d5c4e2e4e7e5 g1f3f8b4b1c3e5d4f3d4 11 39 d2d4d7d5c2c4d5c4g1f3a7a6e2e3 e7e6f1c4c7c5e1g1g8f6d4c5d8d1f1d1f8c5b1c3 10 -29 d2d4d7d5c2c4d5c4g1f3g8f6e2e3a7a6 f1c4c7c5e1g1e7e6c4b3b7b5 14 27
+d2d4d7d5c2c4d5c4g1f3g8f6e2e3e7e6f1c4a7a6 e1g1c7c5a2a4b8c6d1e2c5d4f1d1f8e7e3d4e8g8b1c3c6b4 12 23 d2d4d7d5c2c4d5c4g1f3g8f6e2e3e7e6f1c4c7c5 b1c3a7a6c4b3b7b5e3e4c5d4f3d4c8b7 11 20 d2d4d7d5c2c4d5c4g1f3g8f6e2e3e7e6f1c4c7c5e1g1 a7a6d1e2b7b5c4d3c5d4a2a4b5a4d3c2f8e7c2a4b8d7 12 -29 d2d4d7d5c2c4e7e5d4e5d5d4g1f3 b8c6g2g3g8e7f1g2e7g6h2h4f8b4c1d2a7a5e1g1 9 -72 d2d4d7d5c2c4e7e5d4e5d5d4g1f3b8c6 g2g3g8e7e2e3d4e3d1d8c6d8c1e3 10 91 d2d4d7d5c2c4e7e5d4e5g8e7 b1c3c8e6c4d5e7d5e2e4d5c3d1d8e8d8b2c3b8d7 12 70 d2d4d7d5c2c4e7e5d4e5g8e7b1c3 d5d4c3b5e7f5g1f3 9 -23 d2d4d7d5c2c4e7e5d4e5g8e7b1c3c8e6 c4d5e7d5e2e4d5c3d1d8e8d8b2c3b8d7g1f3d8e8f3g5d7e5 13 102 d2d4d7d5c2c4e7e6a2a3d5c4 e2e3b7b5a3a4c7c6a4b5c6b5b2b3g8f6b3c4b5c4f1c4c8b7 10 5 d2d4d7d5c2c4e7e6a2a3d5c4e2e3 b7b5b2b3c7c5g1f3c8b7b3c4b5c4f1c4g8f6e1g1 10 -8 d2d4d7d5c2c4e7e6a2a3d5c4e2e3a7a6 f1c4c7c5g1f3g8f6e1g1b7b5c4e2b8d7d4c5f8c5b2b4 11 15 d2d4d7d5c2c4e7e6a2a4c7c5 e2e3g8f6g1f3f8e7c4d5e6d5d4c5e8g8b2b4f6e4c1b2 12 -8 d2d4d7d5c2c4e7e6a2a4c7c5e2e3 g8f6g1f3f8e7c4d5e6d5d4c5e7c5f1b5b8c6 11 7 d2d4d7d5c2c4e7e6a2a4c7c5e2e3c5d4 e3d4f8b4b1c3g8e7g1f3e8g8c4d5e7d5 13 -16
+d2d4d7d5c2c4e7e6b1a3g8f6 e2e3c7c5g1f3b8c6a3c2a7a6b2b3b7b5d4c5f8c5c4b5a6b5 11 -34 d2d4d7d5c2c4e7e6b1a3g8f6e2e3 c7c5g1f3b8c6a3c2f8d6c4d5e6d5d4c5d6c5f1e2 8 25 d2d4d7d5c2c4e7e6b1c3g8f6c1g5f8e7e2e3e8g8g1f3b8d7 a1c1h7h6g5h4c7c5d4c5d7c5c4d5e6d5f1d3c5e4e1g1 12 28 d2d4d7d5c2c4e7e6b1c3g8f6c1g5f8e7e2e3e8g8g1f3b8d7a1c1 h7h6g5h4c7c5d4c5d7c5c4d5e6d5f1d3c8e6f3d4f6e4h4e7 14 -31 d2d4d7d5c2c4e7e6b1c3g8f6c1g5f8e7e2e3e8g8g1f3h7h6 g5f6e7f6h2h4b8c6a1c1d5c4f1c4 11 41 d2d4d7d5c2c4e7e6b1c3g8f6c1g5f8e7e2e3h7h6 g5h4b8d7g1f3e8g8a1c1c7c5c4d5f6d5h4e7d5e7d4c5d7c5 14 26 d2d4d7d5c2c4e7e6b1c3g8f6c1g5f8e7e2e3h7h6g5h4 e8g8g1f3b7b6c4d5f6d5h4e7d5e7f1e2c8b7 13 -17 d2d4d7d5c2c4e7e6b1c3g8f6c1g5f8e7e2e3h7h6g5h4e8g8 g1f3b7b6c4d5f6d5h4e7d8e7c3d5e6d5a1c1c8f5 10 25 d2d4d7d5c2c4e7e6b1c3g8f6c1g5f8e7g1f3 h7h6g5h4f6e4h4e7d8e7c4d5e4c3b2c3e6d5e2e3 10 -19 d2d4d7d5c2c4e7e6b1c3g8f6c4d5e6d5c1g5c7c6 e2e3h7h6g5h4f8e7f1d3f6e4h4e7d8e7g1e2b8d7d3e4d5e4 14 23 d2d4d7d5c2c4e7e6b1c3g8f6c4d5e6d5c1g5c7c6e2e3 c8f5d1b3d8b6g5f6b6b3a2b3g7f6 9 -21 d2d4d7d5c2c4e7e6b1c3g8f6c4d5e6d5c1g5f8e7e2e3h7h6 g5h4e8g8f1d3c7c6h2h3b8d7a1c1 11 39 d2d4d7d5c2c4e7e6b1c3g8f6c4d5e6d5c1g5f8e7e2e3h7h6g5h4 c7c6f1d3e8g8d1c2f6h5h4e7d8e7g1e2b8d7e1c1 12 -22 d2d4d7d5c2c4e7e6b1d2c7c5 d4c5f8c5e2e3g8f6g1f3e8g8a2a3a7a5c4d5e6d5f1d3 11 -2
+d2d4d7d5c2c4e7e6b1d2c7c5e2e3 c5d4e3d4g8f6c4d5f6d5g1f3f8e7f1d3b8c6 14 21 d2d4d7d5c2c4e7e6b2b3c7c5 e2e3c5d4d1d4b8c6d4b2g8f6g1f3f6e4 10 -25 d2d4d7d5c2c4e7e6b2b3c7c5e2e3 c5d4e3d4f8b4c1d2b8c6g1f3g8f6d2b4c6b4f1e2e8g8e1g1 12 16 d2d4d7d5c2c4e7e6b2b3c7c5e2e3c5d4 e3d4d5c4f1c4f8b4c1d2b4d2d1d2g8f6b1c3e8g8g1f3 10 -18 d2d4d7d5c2c4e7e6b2b4d5c4e2e3 b7b5a2a4c7c6c1d2g8f6f1e2a7a6e2f3c8b7g1e2f8e7e3e4 14 223 d2d4d7d5c2c4e7e6c1d2g8f6 e2e3f8e7g1f3e8g8b1c3b7b6c4d5e6d5f1d3c7c5 11 -3 d2d4d7d5c2c4e7e6c1d2g8f6e2e3 f8e7a2a3b8d7g1f3b7b6c4d5 10 4 d2d4d7d5c2c4e7e6c1d2g8f6e2e3c7c5 g1f3a7a6d4c5f8c5c4d5e6d5f1d3b8c6e1g1c8g4 10 -11 d2d4d7d5c2c4e7e6c1e3d5c4 d1a4b8c6a4c4g8h6g1f3h6f5g2g3d8d5c4d5e6d5b1c3f5e3 12 -33 d2d4d7d5c2c4e7e6c1e3d5c4d1a4 b8d7a4c4a7a6g2g3b7b5c4c6 11 28 d2d4d7d5c2c4e7e6c1e3d5c4d1a4b8d7 g2g3g8f6g1f3a7a6a4c4b7b5c4c2c8b7f1g2a8c8 12 -20 d2d4d7d5c2c4e7e6c1f4d5c4 e2e3b7b5a2a4c7c6 9 -21 d2d4d7d5c2c4e7e6c1f4d5c4e2e3 b7b5a2a4c7c6b1c3g8f6a4b5c6b5c3b5f8b4b5c3f6d5d1c2 11 25 d2d4d7d5c2c4e7e6c1f4d5c4e2e3b7b5 b1c3c7c6f1e2g8f6g1f3c8b7 9 -45
+d2d4d7d5c2c4e7e6c1g5d8g5 b1c3c7c6g1f3g5e7e2e3g7g6 13 -758 d2d4d7d5c2c4e7e6c1g5d8g5b1c3 g5d8g1f3g8f6g2g3d5c4f1g2f8e7f3e5c7c6e1g1e8g8 14 797 d2d4d7d5c2c4e7e6c1g5d8g5b1c3g5d8 c4d5e6d5g1f3f8d6d1b3c7c6 14 -780 d2d4d7d5c2c4e7e6c1h6g8h6 e2e3g7g6c4d5e6d5f1b5c7c6b5d3f7f5b1c3h6f7 14 -809 d2d4d7d5c2c4e7e6c1h6g8h6b1c3 c7c6c4d5e6d5d1b3a7a6e1c1 14 815 d2d4d7d5c2c4e7e6c1h6g8h6b1c3g7g6 c4d5e6d5d1d2h6g8e1c1g8f6g1f3f8g7 14 -801 d2d4d7d5c2c4e7e6c4c5b7b6 c5b6a7b6b1c3g8f6g1f3f6e4c1d2f8d6e2e3e8g8f1d3e4d2 14 -40 d2d4d7d5c2c4e7e6c4c5b7b6c5b6 a7b6b1c3f8b4c1d2g8f6g1f3e8g8e2e3b8d7 12 54 d2d4d7d5c2c4e7e6c4d5e6d5 b1c3c7c6g1f3g8f6c1f4f8b4e2e3f6e4d1b3 12 15 d2d4d7d5c2c4e7e6c4d5e6d5b1c3 c7c6c1f4g8f6 8 -15 d2d4d7d5c2c4e7e6c4d5e6d5b1c3c7c6 c1f4g8f6e2e3c8f5g1e2b8d7e2g3f5g6f1d3 11 16 d2d4d7d5c2c4e7e6d1a4c8d7 a4c2c7c5d4c5b8a6g1f3g8f6e2e3a8c8f1e2a6c5 11 -44 d2d4d7d5c2c4e7e6d1a4c8d7a4c2 c7c5e2e3b8a6g1f3 10 49 d2d4d7d5c2c4e7e6d1b3c7c5 g1f3c5d4c4d5e6d5f3d4f8c5e2e3b8c6f1b5g8e7e1g1 12 -20
+d2d4d7d5c2c4e7e6d1b3c7c5g1f3 b8c6e2e3g8f6d4c5f8c5f1e2e8g8e1g1d8c7b1c3 10 28 d2d4d7d5c2c4e7e6d1c2d5c4 c2c4a7a6g1f3b7b5c4c2c8b7b1d2b8c6 9 4 d2d4d7d5c2c4e7e6d1c2d5c4e2e3 b7b5a2a4a7a6a4b5c8b7b1c3g8f6g1f3a6b5a1a8b7a8c3b5 10 -8 d2d4d7d5c2c4e7e6d1d2d5c4 e2e3b7b5a2a4c7c6a4b5c6b5b2b3a7a5d2c2f8b4c1d2 9 -53 d2d4d7d5c2c4e7e6d1d2d5c4e2e3 b7b5b2b3a7a5b3c4f8b4 8 15 d2d4d7d5c2c4e7e6d1d3c7c5 g1f3g8f6e2e3c5d4e3d4d5c4d3c4a7a6f1e2b7b5 11 -35 d2d4d7d5c2c4e7e6d1d3c7c5g1f3 g8f6e2e3c5d4e3d4d5c4d3c4a7a6f1e2b7b5c4c2c8b7 12 33 d2d4d7d5c2c4e7e6e1d2f8b4 b1c3d5c4d2e1a7a6a2a3b4a5d1a4b8c6e2e3 11 -121 d2d4d7d5c2c4e7e6e1d2f8b4b1c3 d5c4d2e1b7b5 10 147 d2d4d7d5c2c4e7e6e2e3g8f6g1f3 f8e7b1c3e8g8c4d5e6d5f1d3f8e8h2h3b7b6e1g1c8b7b2b3 13 -11 d2d4d7d5c2c4e7e6e2e4d5e4 b1c3f7f5g2g4b8c6c1e3 8 -49 d2d4d7d5c2c4e7e6e2e4d5e4b1c3 b8c6c1e3g8f6g2g3f8e7 11 72 d2d4d7d5c2c4e7e6f2f3c7c5 c4d5e6d5b1c3b8c6e2e3c5d4e3d4f8d6f1d3g8e7 10 -70 d2d4d7d5c2c4e7e6f2f3c7c5c4d5 c5d4e2e4f8c5g1e2g8e7e2d4e6d5d4b3 11 66
+d2d4d7d5c2c4e7e6f2f4c7c5 e2e3g8f6g1f3b8c6a2a3c8d7b1c3c5d4 9 -35 d2d4d7d5c2c4e7e6f2f4c7c5e2e3 f8e7b1c3g8f6g1f3e8g8 8 53 d2d4d7d5c2c4e7e6g1f3g8f6 g2g3d5c4d1a4b8c6a4c4c8d7 10 19 d2d4d7d5c2c4e7e6g1f3g8f6g2g3f8e7f1g2e8g8e1g1d5c4 d1a4b7b6f1d1c8a6b1c3 10 35 d2d4d7d5c2c4e7e6g1f3g8f6g2g3f8e7f1g2e8g8e1g1d5c4f3e5 b8c6g2c6b7c6e5c6d8e8c6e7e8e7d1a4 11 -18 d2d4d7d5c2c4e7e6g1h3c7c5 c4d5e6d5e2e3c5d4e3d4c8h3g2h3b8c6b1c3 11 -30 d2d4d7d5c2c4e7e6g1h3c7c5d4c5 f8c5g2g3g8f6f1g2e8g8c4d5e6d5h3f4d5d4b1d2 11 20 d2d4d7d5c2c4e7e6g1h3c7c5d4c5d5d4 e2e3f8c5e3d4c5d4f1d3g8f6e1g1b8c6b1c3e6e5 10 -31 d2d4d7d5c2c4e7e6g2g3d5c4 f1g2c7c5g1f3b8c6b1a3c5d4a3c4 10 8 d2d4d7d5c2c4e7e6g2g3d5c4g1f3 c7c5d1a4b8c6d4c5f8c5f1g2d8a5a4a5c6a5e1g1 10 7 d2d4d7d5c2c4e7e6g2g4c7c5 f1g2d5c4g1f3g8f6e1g1f6g4b1c3b8c6d4c5d8d1f1d1f8c5 9 -47 d2d4d7d5c2c4e7e6h2h3c7c5 e2e3c5d4e3d4g8f6g1f3f8b4c1d2a7a5c4d5f6d5 13 1 d2d4d7d5c2c4e7e6h2h3c7c5e2e3 g8f6b1c3b8c6g1f3a7a6a2a3 9 -4 d2d4d7d5c2c4e7e6h2h3c7c5e2e3g8f6 g1f3c5d4e3d4f8b4c1d2b4d2b1d2b8c6c4c5d8a5 12 0
+d2d4d7d5c2c4e7e6h2h4c7c5 e2e3g8f6g1f3f8e7d4c5e8g8b1c3b8c6a2a3d5c4f1c4d8d1 13 -20 d2d4d7d5c2c4e7e6h2h4c7c5e2e3 b8c6g1f3g8f6b1c3f8d6d4c5d6c5f1e2e8g8e1g1c5b6 12 22 d2d4d7d5d1d2g8f6 e2e3c8f5f1d3e7e6g1f3f8d6c2c4d5c4d3c4 10 -32 d2d4d7d5d1d2g8f6g1f3 c7c5e2e3b8c6f1b5f6e4d2e2g7g6b1d2f8g7d4c5e4c5 9 42 d2d4d7d5d1d3c7c5 d4c5g8f6g1f3e7e6 9 -52 d2d4d7d5d1d3c7c5e2e3 b8c6g1f3g8f6c2c4c5d4e3d4g7g6f1e2f8g7e1g1e8g8b1c3 11 54 d2d4d7d5e1d2g8f6 d2e1g7g6c2c3c7c5g1f3f8g7g2g3e8g8f1g2 9 -68 d2d4d7d5e1d2g8f6c2c3 e7e5d4e5f6g4d2e1f8c5e2e3e8g8g1f3 10 84 d2d4d7d5e1d2g8f6c2c3c7c5 d2e1b8c6g1f3e7e6c1f4c5d4f3d4d8b6d1b3c6d4b3b6d4c2 12 -78 d2d4d7d5e2e3e7e6c2c4g8f6 g1f3f8e7c4d5e6d5f1d3e7d6e1g1e8g8b1c3b8c6 11 8 d2d4d7d5e2e4d5e4 b1c3g8f6f2f3e4f3g1f3c8f5f3e5e7e6 9 -60 d2d4d7d5e2e4d5e4b1c3 g8f6f2f3e4f3g1f3g7g6f1c4f8g7e1g1 10 57 d2d4d7d5f2f3e7e6 b1c3g8f6e2e4c7c5f1b5c8d7b5d7b8d7e4d5 9 -50 d2d4d7d5f2f3e7e6b1c3 c7c5e2e4c5d4d1d4b8c6f1b5c8d7d4f2 11 71
+d2d4d7d5f2f4g8f6 g1f3c7c5e2e3b8c6f1b5e7e6b1d2c8d7 10 -45 d2d4d7d5f2f4g8f6g1f3 c8f5e2e3e7e6c2c4c7c6b1c3 12 41 d2d4d7d5g1f3g8f6 c2c4c7c6c4d5c6d5c1f4d8b6 11 24 d2d4d7d5g1f3g8f6c1f4c7c5 e2e3b8c6d4c5e7e6c2c4f8c5b1c3c5b4 11 11 d2d4d7d5g1f3g8f6c1f4c7c5e2e3 b8c6b1d2f6h5d4c5g7g6f1b5f8g7e1g1h5f4e3f4e8g8b5c6 11 -10 d2d4d7d5g1h3c7c5 e2e4d5e4d4d5g8f6b1c3g7g6f1b5c8d7b5d7b8d7h3g5f8g7 11 -41 d2d4d7d5g1h3c7c5e2e4 d5e4d4d5c8h3g2h3f7f5b1c3g7g6f2f3e7e5d5e6d8d1e1d1 13 47 d2d4d7d5g2g3c7c5 f1g2c5d4g1f3g8f6e1g1h7h6d1d4e7e6c2c4b8c6d4d3f8c5 9 -9 d2d4d7d5g2g3c7c5g1f3 c5d4f1g2g8f6e1g1e7e6f3d4e6e5d4b3a7a5c1g5 11 0 d2d4d7d5g2g4c8g4 c2c3e7e6d1b3b8d7c1f4f8d6f4d6c7d6b3b7g8f6b7a6e8g8 13 -216 d2d4d7d5g2g4c8g4c2c4 e7e6f1g2b8c6c4d5e6d5b1c3g8f6g1f3f8e7 10 167 d2d4d7d5h2h3c7c5 e2e3g8f6g1f3e7e6c2c4b8c6b1c3f8d6d4c5d6c5 10 -6 d2d4d7d5h2h3c7c5e2e3 g8f6g1f3e7e6c2c4c5d4e3d4f8b4c1d2b4d2d1d2d5c4f1c4 12 4 d2d4d7d5h2h3c7c5e2e3g8f6 g1f3e7e6f1e2c5d4e3d4f8d6e1g1e8g8c2c3 10 -8
+d2d4d7d5h2h4c7c5c2c3 b8c6g1f3g8f6c1f4d8b6d1b3c5c4b3c2g7g6b2b3c4b3 11 29 d2d4d7d6g1f3 g8f6c2c4c8f5b1c3c7c6f3h4f5c8e2e4 9 -54 d2d4d7d6g1f3g8f6 c2c4e7e6b1c3d6d5g2g3d5c4d1a4b8c6a4c4 10 56 d2d4f7f5c1g5 h7h6g5h4g7g5e2e3f8g7h4g3d7d6h2h4g5g4f1d3g8f6g1e2 11 -54 d2d4f7f5c1g5g7g6 b1c3h7h6g5h4f8g7e2e3d7d6g1f3c7c6f1c4d6d5 10 63 d2d4f7f5c1g5g7g6b1c3 f8g7d1d2b8c6e1c1h7h6g5f4d7d6 9 -51 d2d4f7f5g2g3e7e6 f1g2g8f6g1f3f8b4c2c3b4e7c3c4e7b4f3d2 10 62 d2d4f7f5g2g3e7e6c2c4 g8f6f1g2d7d5g1f3c7c6d1b3 12 -52 d2d4f7f5g2g3g8f6f1g2d7d5 c2c4e7e6b1c3c7c6g1f3f8d6c1f4d6f4g3f4d5c4f3e5e8g8 13 41 d2d4f7f5g2g3g8f6f1g2d7d5g1h3 e7e6c2c4f8d6c4d5e6d5c1f4c7c6 12 -36 d2d4f7f5g2g3g8f6f1g2e7e6 g1f3d7d5c2c4f8b4c1d2b4d2d1d2e8g8 10 61 d2d4f7f5g2g3g8f6f1g2e7e6g1h3 d7d5c2c4f8d6e1g1e8g8b1c3c7c6h3f4d5c4e2e4f5e4c3e4 11 -42 d2d4f7f5g2g3g8f6f1g2g7g6g1f3f8g7e1g1 b8a6c2c4d7d6b1c3e8g8f1e1c7c6e2e4f5e4c3e4f6e4e1e4 12 -57 d2d4f7f5g2g3g8f6f1g2g7g6g1f3f8g7e1g1d7d6 c2c4e8g8b1c3d8e8f1e1a7a5e2e4f6e4f3g5 12 58
+d2d4g8f6a2a3d7d5 g1f3e7e6c2c4d5c4d1a4c7c6a4c4b7b5c4c2c8b7e2e4f8e7 11 0 d2d4g8f6a2a3d7d5g1f3 g7g6e2e3f8g7c2c4e8g8c4d5f6d5e3e4d5b6b1c3c7c5d4d5 12 0 d2d4g8f6a2a3d7d5g1f3e7e6 e2e3c7c5f1e2c5d4e3d4f8d6e2d3e8g8 11 5 d2d4g8f6a2a4e7e6 g1f3c7c5e2e3d7d5f1e2f8d6d4c5d6c5c2c4 11 -7 d2d4g8f6a2a4e7e6g1f3 c7c5e2e3b7b6f1d3f8e7c2c3c8b7 11 11 d2d4g8f6a2a4e7e6g1f3c7c5 e2e3b7b6c2c4c8b7b1c3f8e7 11 -6 d2d4g8f6b1a3e7e6 g1f3c7c5e2e3d7d5f1e2c5c4c2c3f8a3 11 -33 d2d4g8f6b1a3e7e6g1f3 c7c5e2e3d7d5f1e2a7a6c2c4 9 33 d2d4g8f6b1c3d7d5 c1f4c8f5e2e3c7c6f1d3e7e6g1f3f8e7d3f5e6f5 12 -3 d2d4g8f6b1c3d7d5g1f3 e7e6c1g5f8e7g5f6e7f6e2e4e8g8f1d3c7c5d4c5f6c3b2c3 11 8 d2d4g8f6b1c3d7d5g1f3e7e6 e2e3f8e7f1d3c7c5b2b3 10 -9 d2d4g8f6b1d2c7c5 e2e3c5d4e3d4b8c6g1f3g7g6f1e2f8g7 12 4 d2d4g8f6b1d2c7c5e2e3 c5d4e3d4g7g6g1f3f8g7f1e2e8g8e1g1d8c7f1e1b8c6h2h3 12 0 d2d4g8f6b2b3d7d5 c1a3c8g4f2f3g4h5g1h3b8c6h3f4e7e5d4e5f8a3b1a3c6e5 13 -10
+d2d4g8f6b2b3d7d5c1a3 c8g4h2h3g4h5g1f3b8d7c2c4h5f3g2f3 11 10 d2d4g8f6b2b4d7d5 e2e3c8f5f1d3f5g6c1b2e7e6a2a3 12 -32 d2d4g8f6b2b4d7d5e2e3 c8f5g1f3e7e6a2a3a7a5b4b5c7c5b5c6b8c6c2c4 9 12 d2d4g8f6c1d2c7c5 e2e3c5d4e3d4 10 -2 d2d4g8f6c1d2c7c5d4c5 e7e5d2e3f6g4d1d2b8c6b1c3d8a5a2a3g4e3d2e3f8c5e3d2 12 27 d2d4g8f6c1e3e7e6 g2g3c7c5g1f3d7d5d4c5b8a6 11 -10 d2d4g8f6c1e3e7e6g1f3 f8e7e3f4f6h5f4c1d7d5e2e3h5f6f1e2 8 13 d2d4g8f6c1f4e7e6 e2e3c7c5b1c3c5d4e3d4f8e7a2a3e8g8 11 10 d2d4g8f6c1f4e7e6e2e3 d7d5c2c4c7c5b1c3b8c6g1f3c5d4e3d4 10 -15 d2d4g8f6c1g5d7d5 e2e3c7c5g5f6g7f6d4c5e7e6b2b4a7a5c2c3 12 3 d2d4g8f6c1g5d7d5g1f3 f6e4g5h4f7f6c2c4g7g5h4g3g5g4 10 -1 d2d4g8f6c1h6g7h6 d1d3d7d5d3g3e7e6e2e3c7c5d4c5b8c6f1b5f8c5b5c6b7c6 14 -740 d2d4g8f6c1h6g7h6b1c3 d7d5d1d2b8d7e1c1 14 745 d2d4g8f6c1h6g7h6b1c3d7d5 e2e3f8g7d1d2b8c6e1c1e8g8g1f3c8f5f3e5 14 -742
+d2d4g8f6c2c3d7d5g1f3 e7e6g2g3c7c5f1g2c5d4c3d4 12 -2 d2d4g8f6c2c3d7d5g1f3e7e6 c1f4f8d6e2e3d6f4e3f4e8g8b1d2b7b6f1e2c8a6e1g1a6e2 12 12 d2d4g8f6c2c4c7c5d4d5b7b5 g1f3a7a6e2e4f6e4f1d3e4f6e1g1d7d6c4b5 13 57 d2d4g8f6c2c4c7c5d4d5b7b5c4b5 a7a6b5b6e7e6b1c3d8b6e2e4e6d5e4e5f6e4d1d5 13 -57 d2d4g8f6c2c4c7c5d4d5b7b5c4b5a7a6 b5a6e7e6b1c3e6d5c3d5b8a6c1g5c8b7g5f6g7f6e2e4 11 51 d2d4g8f6c2c4c7c5d4d5e7e6b1c3e6d5c4d5d7d6 e2e4g7g6h2h3f8g7f1d3e8g8g1f3f8e8 12 88 d2d4g8f6c2c4c7c5d4d5e7e6b1c3e6d5c4d5d7d6g1f3 g7g6c1f4f8g7f3d2b8a6h2h3e8g8 10 -68 d2d4g8f6c2c4c7c5d4d5e7e6b1c3e6d5c4d5d7d6g1f3g7g6 h2h3f8g7e2e4e8g8f1d3b8d7a2a4f6h5g2g4h5f6c1f4f6e8 10 88 d2d4g8f6c2c4c7c5d4d5e7e6b1c3g7g6 e2e4d7d6c1f4e6d5e4d5f8g7 8 64 d2d4g8f6c2c4c7c5d4d5e7e6b1c3g7g6e2e4 d7d6d1a4c8d7a4b3e6d5c4d5d7c8g1f3f8g7f1b5b8d7 10 -61 d2d4g8f6c2c4c7c5d4d5e7e6b1c3g7g6e2e4d7d6 g1f3e6d5c4d5f8g7f1d3a7a6e1g1e8g8a2a4 12 71 d2d4g8f6c2c4e7e6b1c3f8b4a2a3 b4c3b2c3d7d5c4d5e6d5c1g5h7h6 8 -19 d2d4g8f6c2c4e7e6b1c3f8b4e2e3e8g8f1d3 d7d5c4d5e6d5g1e2f8e8e1g1b8c6e2f4 11 -11 d2d4g8f6c2c4e7e6b1c3f8b4e2e3e8g8f1d3d7d5 c4d5e6d5g1e2f8e8e1g1b4f8d1c2b7b6 13 10
+d2d4g8f6c2c4e7e6c1e3d7d5 c4d5f6d5e3d2c7c5d4c5f8c5b1c3e8g8e2e3b7b6c3d5d8d5 14 -14 d2d4g8f6c2c4e7e6c1e3d7d5c4d5 f6d5e3d2c7c5g1f3d8b6b1c3c5d4c3a4b6d6f3d4f8e7e2e4 13 22 d2d4g8f6c2c4e7e6c1e3d7d5c4d5f6d5 e3d2c7c5g1f3c5d4f3d4f8c5e2e3c5d4e3d4 11 -23 d2d4g8f6c2c4e7e6c1f4f8b4 b1d2c7c5a2a3b4d2d1d2c5d4d2d4 9 15 d2d4g8f6c2c4e7e6c1f4f8b4b1c3 c7c5g1f3d7d5e2e3c5d4e3d4e8g8a2a3b4c3b2c3b8c6 10 -2 d2d4g8f6c2c4e7e6c1f4f8b4b1c3d7d5 c4d5f6d5f4d2c7c5c3d5b4d2d1d2d8d5d4c5d5c5 10 13 d2d4g8f6c2c4e7e6c1g5h7h6 g5f6d8f6e2e3c7c5b1c3c5d4e3d4b8c6g1f3 9 8 d2d4g8f6c2c4e7e6c1g5h7h6g5h4 c7c5e2e3c5d4e3d4f8b4b1c3b4c3b2c3 10 -4 d2d4g8f6c2c4e7e6c1h6g7h6 b1c3f8g7e2e4d7d6g1f3b8c6f1e2e8g8e1g1g8h8e2d3 14 -744 d2d4g8f6c2c4e7e6c1h6g7h6b1c3 d7d5g1f3f8g7e2e3e8g8f1d3c7c6 14 737 d2d4g8f6c2c4e7e6c1h6g7h6b1c3c7c5 e2e4c5d4d1d4d7d6e1c1e6e5d4d3f8e7c1b1 15 -717 d2d4g8f6c2c4e7e6d1a4c7c5 e2e3b8c6g1f3d7d5c4d5f6d5d4c5f8c5c1d2c8d7 10 -22 d2d4g8f6c2c4e7e6d1a4c7c5e2e3 c5d4e3d4f8e7b1c3e8g8f1e2d7d5c4d5f6d5 14 18 d2d4g8f6c2c4e7e6d1b3d7d5 g1f3f8e7e2e3e8g8f1e2c7c5e1g1d5c4b3c4c5d4f1d1 14 -15
+d2d4g8f6c2c4e7e6d1b3d7d5g1f3 c7c5e2e3b8c6c1d2a7a6d4c5f8c5f1e2e8g8e1g1d8e7d2c3 13 21 d2d4g8f6c2c4e7e6d1c2c7c5 e2e3b8c6g1f3c5d4e3d4f8e7c1e3 12 -4 d2d4g8f6c2c4e7e6d1c2c7c5e2e3 c5d4e3d4f8b4b1c3d7d5g1f3 11 1 d2d4g8f6c2c4e7e6d1d2d7d5 e2e3c7c5g1f3b8c6b1c3c5d4e3d4f8b4a2a3b4c3d2c3e8g8 13 -19 d2d4g8f6c2c4e7e6d1d2d7d5e2e3 f8e7g1f3e8g8f1d3c7c5e1g1d5c4d3c4c5d4 10 25 d2d4g8f6c2c4e7e6d1d3d7d5 g1f3c7c5e2e3c5d4e3d4d5c4d3c4f8e7f1e2e8g8e1g1 13 -23 d2d4g8f6c2c4e7e6d1d3d7d5e2e3 c7c5g1f3c5d4e3d4d5c4d3c4a7a6f1e2f8e7e1g1e8g8c4d3 14 34 d2d4g8f6c2c4e7e6d1d3d7d5e2e3c7c5 g1f3c5d4e3d4d5c4d3c4a7a6f1e2b7b5c4c2f8b4b1c3c8b7 13 -26 d2d4g8f6c2c4e7e6e1d2f8b4 d2c2d7d5a2a3b4e7b1c3c7c5e2e3e8g8g1f3a7a5 11 -165 d2d4g8f6c2c4e7e6e1d2f8b4d2c2 d7d5a2a3b4e7e2e3c7c5b1c3c5d4e3d4e8g8g1f3b8c6 13 180 d2d4g8f6c2c4e7e6g1f3d7d5 b1c3b8d7d1c2f8e7e2e4d5e4c3e4f6e4c2e4 11 20 d2d4g8f6c2c4e7e6g1f3d7d5g2g3 f8b4c1d2a7a5f1g2d5c4e1g1e8g8 8 -22 d2d4g8f6c2c4e7e6g1h3d7d5 e2e3c7c5c4d5f6d5d4c5f8c5f1e2b8c6 10 -24 d2d4g8f6c2c4e7e6g1h3d7d5c4d5 e6d5g2g3f8b4b1c3e8g8a2a3b4a5b2b4 12 16
+d2d4g8f6c2c4e7e6g2g3d7d5 f1g2f8e7g1f3b8d7d1c2 10 17 d2d4g8f6c2c4e7e6g2g3d7d5f1g2 d5c4g1f3f8b4b1c3e8g8 8 -12 d2d4g8f6c2c4g7g6b1c3d7d5 c1g5c7c6c4d5c6d5e2e3f8g7f1d3 9 47 d2d4g8f6c2c4g7g6b1c3d7d5g1f3 f8g7c1g5f6e4c4d5e4g5f3g5e7e5g5f3e5d4f3d4e8g8e2e3 11 -24 d2d4g8f6c2c4g7g6b1c3f8g7e2e4d7d6f1e2 e7e5d4e5d6e5d1d8e8d8c1e3b8c6g1f3d8e8 10 -52 d2d4g8f6c2c4g7g6b1c3f8g7e2e4d7d6g1f3e8g8c1f4 b8d7f1e2e7e5d4e5d6e5f4e3c7c6h2h3f8e8 9 -36 d2d4g8f6c2c4g7g6b1c3f8g7e2e4d7d6g1f3e8g8c1f4c8g4 f1e2f6d7h2h4g4f3e2f3b8c6f4e3e7e5d4d5c6d4 10 39 d2d4g8f6c2c4g7g6b1c3f8g7e2e4d7d6g1f3e8g8f1e2e7e5 d4d5b8a6c1e3f6g4e3g5f7f6g5h4g8h8f3d2g4h6 10 61 d2d4g8f6c2c4g7g6g1f3f8g7 b1c3d7d5d1a4c8d7a4b3d5c4b3c4d7c6 9 26 d2d4g8f6c2c4g7g6g1f3f8g7b1c3 d7d5c1f4d5c4e2e4f6h5f4e5f7f6 11 -35 d2d4g8f6c2c4g7g6g1f3f8g7b1c3d7d5 c1g5c7c6e2e3f6e4g5h4g7f6h4f6e7f6d1b3 9 41 d2d4g8f6c2c4g7g6g2g3c7c6f1g2 d7d5g1f3f8g7c4d5c6d5c1f4b8c6 12 -18 d2d4g8f6c2c4g7g6g2g3c7c6f1g2d7d5 c4d5c6d5g1f3f8g7b1c3c8f5e1g1 12 28 d2d4g8f6d1d2d7d5 e2e3c7c5g1f3b8c6f1b5e7e6e1g1f8d6c2c4e8g8d4c5 11 -34
+d2d4g8f6d1d2d7d5e2e3 c7c5g1f3b8c6f1b5f6e4d2e2c8g4b1d2a8c8d4c5 12 37 d2d4g8f6d1d2d7d5e2e3c7c5 g1f3b8c6f1b5a7a6b5c6b7c6c2c4f6e4 9 -37 d2d4g8f6d1d3d7d5 c2c4c7c5c4d5c5d4d3d4b8c6d4a4f6d5 10 -31 d2d4g8f6d1d3d7d5e2e3 c7c5g1f3b8c6c2c4c5d4e3d4g7g6f1e2f8g7e1g1e8g8b1c3 12 54 d2d4g8f6d4d5e7e6 d5e6f7e6e2e3b8c6f1e2f8d6g1f3 13 -19 d2d4g8f6d4d5e7e6d5e6 f7e6g1f3b8c6c1f4d7d5e2e3f8d6f4d6d8d6b1c3e8g8 11 30 d2d4g8f6e1d2c7c5 e2e3d7d5d2e1b8c6g1f3c8g4f1e2e7e6b1d2 10 -61 d2d4g8f6e1d2c7c5e2e3 b8c6d2e1d7d5g1f3c8g4f1b5d8a5b1c3e7e6b5c6b7c6 9 73 d2d4g8f6e2e3e7e6 g1f3d7d5f1e2c7c5e1g1b8c6a2a3c5d4e3d4f8d6e2d3 12 12 d2d4g8f6e2e4f6e4 f1d3e4f6c2c4g7g6g1f3f8g7e1g1e8g8 12 -71 d2d4g8f6e2e4f6e4g1f3 g7g6f1d3e4f6e1g1f8g7c2c4e8g8b1c3d7d6h2h3e7e6f1e1 14 71 d2d4g8f6f2f3d7d5 b1c3c7c5e2e4e7e6d4c5f8c5e4e5d8b6 11 -43 d2d4g8f6f2f3d7d5b1c3 e7e6e2e4c7c5c1e3c5d4d1d4b8c6f1b5c8d7b5c6b7c6d4d2 12 50 d2d4g8f6f2f4d7d5 g1f3c8f5c2c4e7e6e2e3c7c5b1c3b8c6c4d5e6d5 9 -45
+d2d4g8f6f2f4d7d5g1f3 c7c5e2e3b8c6f1b5c5d4e3d4d8b6b1c3 12 41 d2d4g8f6g1f3d7d5 c2c4e7e6b1c3a7a6c4c5b7b6c5b6c7b6c1f4b6b5 9 18 d2d4g8f6g1f3d7d5c2c4d5c4 e2e3c7c5f1c4e7e6e1g1c5d4e3d4f8e7b1c3e8g8 11 37 d2d4g8f6g1f3g7g6c1f4f8g7b1c3 d7d5e2e3f6h5f4g5c7c6f1e2d8b6c3a4b6a5c2c3h7h6 12 -11 d2d4g8f6g1f3g7g6c1f4f8g7b1c3d7d5 e2e3f6h5f4g5c7c6h2h3 10 14 d2d4g8f6g1f3g7g6c1f4f8g7b1d2 d7d6e2e4e8g8f1e2c7c5d4c5f6h5f4e3g7b2c5d6d8d6 12 -16 d2d4g8f6g1f3g7g6c1f4f8g7b1d2f6h5 f4e5f7f6e5g3d7d6g3h4e8g8e2e3d8e8h2h3 9 14 d2d4g8f6g1f3g7g6c1f4f8g7e2e3c7c5 c2c3d8b6b1a3d7d6a3c4b6c6f1d3e8g8e1g1b8d7 10 -1 d2d4g8f6g1f3g7g6c1f4f8g7e2e3c7c5f1e2 d7d6h2h3d8b6b1c3b6b2 9 2 d2d4g8f6g1f3g7g6c2c4 f8g7b1c3d7d5c4d5f6d5e2e4d5c3b2c3c7c5a1b1 14 -32 d2d4g8f6g1f3g7g6c2c4f8g7 b1c3e8g8e2e4d7d6c1e3e7e5d4d5f6g4e3g5f7f6 10 52 d2d4g8f6g1h3d7d5 h3f4c7c5e2e3b8c6f1b5c8f5e1g1e7e6c2c4d5c4b5c6b7c6 12 -55 d2d4g8f6g1h3d7d5h3g5 c7c5e2e3b8c6f1b5d8c7c2c4 12 61 d2d4g8f6g2g3d7d5 g1f3c7c5f1g2c5d4e1g1e7e6f3d4e6e5d4b3a7a5c1g5a5a4 13 3
+d2d4g8f6g2g3d7d5g1f3 c7c5d4c5e7e6f1g2f8c5c2c4b8c6e1g1h7h6c4d5e6d5b1c3 14 -5 d2d4g8f6g2g4f6g4 e2e4d7d5h2h3g4f6e4e5f6d7g1f3c7c5e5e6f7e6f3g5c5d4 11 -77 d2d4g8f6g2g4f6g4e2e4 d7d6h2h3g4f6b1c3c7c6c1e3g7g6d1d2f8g7 10 79 d2d4g8f6h2h3d7d5 e2e3e7e6c2c4c7c5g1f3c5d4e3d4f8b4c1d2b4d2d1d2d5c4 14 -2 d2d4g8f6h2h3d7d5g1f3 c7c5e2e3b8c6c2c4c5d4e3d4g7g6c4d5f6d5b1c3f8g7 10 2 d2d4g8f6h2h4d7d5 c1f4c7c5c2c3e7e6e2e3f8d6f1b5b8c6f4d6d8d6g1f3 11 -14 d2d4g8f6h2h4d7d5c2c3 c7c5g1f3b8c6c1f4c5d4f3d4 10 27 e2e3d7d5 c2c4e7e6d2d4f8b4b1c3g8f6c4d5e6d5f1d3e8g8 13 11 e2e3d7d5d2d4e7e6 g1f3c7c5b2b3g8f6f1d3b7b6c1b2c8b7e1g1f8e7b1d2b8c6 13 13 e2e4b8c6d2d4 d7d5e4d5d8d5g1f3c8g4b1c3d5h5 12 -27 e2e4b8c6d2d4d7d5 e4e5c8f5g1f3e7e6c2c3g8e7f3h4 8 63 e2e4c7c5a2a3g7g6 g1f3f8g7b1c3b8c6f1b5c6d4f3d4c5d4c3e2a7a6 10 -3 e2e4c7c5a2a3g7g6g1f3 f8g7f1c4b8c6e1g1d7d6h2h3 12 11 e2e4c7c5a2a4b8c6 f1b5d7d5d1e2g8f6d2d3d8c7b5c6b7c6e4e5 11 3
+e2e4c7c5a2a4b8c6f1b5 g7g6g1f3f8g7b1c3a7a6b5c6b7c6e4e5d7d6 9 -6 e2e4c7c5a2a4b8c6f1b5g8f6 d2d3e7e5g1f3d7d6h2h3a7a6 9 9 e2e4c7c5b1a3d7d6 c2c3g8f6g2g3b8c6f1g2e7e5d2d3c8e6 10 -12 e2e4c7c5b1a3d7d6g2g3 b8c6f1g2g7g6g1e2f8g7e1g1h7h5h2h3a8b8a3c4 13 8 e2e4c7c5b1c3b8c6g1e2 g8f6d2d4c5d4e2d4e7e5d4b3f8b4c1g5e8g8 10 -3 e2e4c7c5b1c3b8c6g1f3 g7g6d2d4c5d4f3d4f8g7d4c6b7c6f1c4d7d6e1g1g8h6 12 -16 e2e4c7c5b1c3b8c6g1f3e7e5 f1c4d7d6e1g1f8e7c3d5 9 23 e2e4c7c5b1c3b8c6g2g3g7g6f1g2f8g7d2d3 a8b8a2a4d7d6g1e2a7a6c3d5e7e6d5e3g8f6e1g1 12 6 e2e4c7c5b1c3b8c6g2g3g7g6f1g2f8g7d2d3d7d6 g1e2a8b8a2a4a7a6e1g1b7b5a4b5a6b5c3d5e7e6d5e3g8f6 13 -2 e2e4c7c5b1c3b8c6g2g3g7g6g1e2 f8g7f1g2a8b8a2a4e7e6e1g1d7d6d2d3b7b6 11 13 e2e4c7c5b1c3b8c6g2g3g7g6g1e2f8g7 a2a4d7d6d2d3g8f6f1g2c8d7h2h3e8g8e1g1 11 -1 e2e4c7c5b2b3b8c6 g1f3g7g6c1b2g8f6e4e5f6h5f1b5f8g7b5c6d7c6 10 1 e2e4c7c5b2b3b8c6f1b5 c6d4b1c3d4b5c3b5a7a6b5c3b7b5d2d3e7e6g1f3c8b7 11 22 e2e4c7c5b2b4c5b4 a2a3e7e6a3b4f8b4c2c3b4e7 12 -35
+e2e4c7c5b2b4c5b4a2a3 e7e5g1f3b8c6c1b2g8f6 10 39 e2e4c7c5c2c3g8f6 e4e5f6d5d2d4e7e6g1f3c5d4c3d4d7d6f1b5c8d7 10 26 e2e4c7c5c2c3g8f6e4e5 f6d5d2d4c5d4c3d4d7d6 11 -24 e2e4c7c5c2c3g8f6e4e5f6d5 g1f3d7d6d2d4c5d4c3d4d6e5f3e5e7e6f1b5c8d7 11 17 e2e4c7c5c2c4d7d6 g1e2e7e5d2d3b8c6c1e3f8e7b1c3c8e6d1d2 10 0 e2e4c7c5c2c4d7d6g1f3 e7e5b1c3b8c6d2d3g7g6h2h4 9 24 e2e4c7c5d1e2b8c6 g1f3e7e5g2g3f8e7f1g2g8f6d2d3 10 -18 e2e4c7c5d1e2b8c6d2d3 g8f6g2g3d7d5f1g2c6d4e2d1c8g4f2f3g4h5g3g4h5g6 12 32 e2e4c7c5d1e2b8c6d2d3g7g6 g2g3f8g7f1g2g8f6g1f3e7e5e1g1d7d6 10 -37 e2e4c7c5d1f3b8c6 c2c3g8f6f1b5d8b6b1a3c6e5 9 -54 e2e4c7c5d1f3b8c6c2c3 g8f6f1b5e7e5g1e2f8e7d2d3e8g8h2h3d8b6b5c6b6c6 11 61 e2e4c7c5d1f3b8c6c2c3a7a6 g1e2g8f6d2d4c5d4c3d4d7d5 9 -34 e2e4c7c5d1g4g8f6 g4h4b8c6g1f3e7e5f1c4f8e7e1g1d7d6 11 -82 e2e4c7c5d1g4g8f6g4e2 b8c6d2d3g7g6g1f3d7d5g2g3 10 66
+e2e4c7c5d1h5d7d6 f1b5b8c6d2d3c8d7h5d1d8a5b1c3 11 -20 e2e4c7c5d1h5d7d6f1c4 g7g6h5e2f8g7c2c3b8c6g1f3g8f6d2d4c5d4f3d4e8g8e1g1 14 30 e2e4c7c5d1h5d7d6f1c4g7g6 h5e2b8c6g1f3f8g7e1g1c8g4c2c3c6e5d2d4e5f3g2f3 11 -36 e2e4c7c5d2d3b8c6 g2g3g8f6c2c4g7g6f1g2d7d6g1e2f8g7e1g1e8g8 13 -8 e2e4c7c5d2d3b8c6g2g3g7g6 f1g2d7d6g1e2f8g7a2a4e7e5b1a3g8e7e1g1e8g8c1g5 13 -3 e2e4c7c5d2d4c5d4 g1f3e7e5c2c3b8c6c3d4e5d4f3d4g8f6b1c3f8b4d4c6d7c6 11 12 e2e4c7c5d2d4c5d4g1f3 e7e5c2c3g8f6c3d4f6e4d4e5d7d5 10 -10 e2e4c7c5e1e2g8f6 b1c3e7e6e2e1b8c6g1f3d7d5e4d5e6d5f1b5 9 -58 e2e4c7c5e1e2g8f6b1c3 e7e6e2e1b8c6g1f3d7d5e4d5e6d5d2d4c5c4 12 68 e2e4c7c5e1e2g8f6b1c3b8c6 e2e1e7e6f1b5c6d4e4e5f6d5c3d5d4b5 11 -69 e2e4c7c5e4e5b8c6 g1f3e7e6f1b5g8e7e1g1a7a6b5c6e7c6d2d3b7b6b1c3 11 -24 e2e4c7c5e4e5b8c6g1f3 d8c7b1a3c6e5a3b5e5f3d1f3c7b8d2d4c5d4 9 47 e2e4c7c5f1a6b8a6 g1f3d7d6e1g1e7e5c2c3f8e7d1a4d8d7a4c4g7g6 14 -772 e2e4c7c5f1a6b8a6g1f3 g7g6d2d4f8g7e1g1d7d6c2c3c5d4c3d4g8f6e4e5f6d5d1b3 14 751
+e2e4c7c5f1a6b8a6g1f3g7g6 d2d4f8g7c2c3d7d6e1g1 13 -766 e2e4c7c5f1b5a7a6 b5e2b8c6g1f3g8f6b1c3e7e5d2d3d7d5e4d5f6d5c3d5d8d5 11 -19 e2e4c7c5f1b5a7a6b5e2b8c6 g1f3e7e5e1g1g8f6b1c3d7d6d2d3f8e7c3d5f6d5e4d5c6d4 12 -5 e2e4c7c5f1c4e7e6 g1f3g8f6b1c3d7d5c4b5b8c6b5c6b7c6e4e5f6d7e1g1c8a6 10 4 e2e4c7c5f1c4e7e6g1f3 a7a6c4b3b7b5d2d3c8b7 10 -6 e2e4c7c5f1d3g7g6 g1f3f8g7e1g1g8f6f1e1b8c6d3b5e8g8b5c6b7c6e4e5f6d5 14 -7 e2e4c7c5f1d3g7g6g1f3 f8g7c2c3b8c6d3c2d7d5e4d5d8d5e1g1 11 1 e2e4c7c5f1e2b8c6 g1f3e7e5e2c4g8f6b1c3a7a6e1g1f8e7 10 11 e2e4c7c5f1e2b8c6g1f3 g8f6b1c3e7e5e1g1d7d6e2c4f8e7d2d3e8g8h2h3h7h6c3d5 12 -5 e2e4c7c5f1e2b8c6g1f3g8f6 b1c3e7e6d2d4d7d5e4d5e6d5c1e3c5c4f3e5 10 12 e2e4c7c5f2f3e7e6 g1h3b8c6h3f2a7a6 9 -53 e2e4c7c5f2f3e7e6f3f4 d7d5d2d3b8c6g1f3g8h6c2c3f8e7g2g3e8g8f1g2a8b8 11 37 e2e4c7c5f2f4e7e6 g1f3d7d5f1b5b8d7e4d5e6d5d1e2f8e7e1g1 9 -9 e2e4c7c5f2f4e7e6g1f3 b8c6c2c4g8h6b1c3f8e7d2d4c5d4f3d4 12 4
+e2e4c7c5g1e2g8f6 b1c3e7e5e2g3h7h5f1c4h5h4g3f1 11 8 e2e4c7c5g1e2g8f6b1c3 d7d5c3d5f6d5e4d5d8d5d2d4b8c6d4c5d5c5e2c3c5e5c1e3 10 -12 e2e4c7c5g1f3b8c6d2d4c5d4f3d4e7e6 c1f4d7d6 9 65 e2e4c7c5g1f3b8c6d2d4c5d4f3d4g7g6 b1c3f8g7c1e3g8f6d4c6b7c6 11 48 e2e4c7c5g1f3b8c6d2d4c5d4f3d4g7g6c1e3 g8f6b1c3f8g7f2f3d7d5e4d5f6d5d4c6g7c3b2c3b7c6 10 -14 e2e4c7c5g1f3b8c6d2d4c5d4f3d4g7g6c1e3g8f6 b1c3f8g7d4c6b7c6e4e5f6g8f2f4d7d6d1d2g8h6e1c1h6f5 12 30 e2e4c7c5g1f3b8c6d2d4c5d4f3d4g7g6c2c4f8g7c1e3 g8f6b1c3f6g4d1g4c6d4g4d1d4c6d1d2d7d6f1e2d8a5e1g1 10 -43 e2e4c7c5g1f3b8c6d2d4c5d4f3d4g7g6c2c4f8g7c1e3g8f6 b1c3c6d4e3d4d7d6 10 51 e2e4c7c5g1f3b8c6d2d4c5d4f3d4g8f6b1c3e7e5d4b5d7d6 c1g5a7a6b5a3b7b5g5f6g7f6c3d5f8g7f1d3c6e7d5e7d8e7 10 28 e2e4c7c5g1f3b8c6d2d4c5d4f3d4g8f6b1c3e7e5d4b5d7d6c1g5 a7a6g5f6g7f6b5a3b7b5c3d5f6f5e4f5c8f5c2c3f5e6a3c2 14 -27 e2e4c7c5g1f3b8c6d2d4c5d4f3d4g8f6b1c3e7e5d4b5d7d6c1g5a7a6 b5a3b7b5g5f6g7f6c3d5f8g7f1d3c6e7d5e7d8e7c2c3 12 32 e2e4c7c5g1f3b8c6f1b5g7g6b5c6b7c6 e1g1f8g7f1e1g8f6e4e5f6d5c2c4d5c7b1c3e8g8d2d4c5d4 14 28 e2e4c7c5g1f3b8c6f1b5g7g6b5c6b7c6e1g1 f8g7f1e1e7e5c2c3g8e7d2d4c5d4c3d4e5d4f3d4e8g8c1f4 13 -18 e2e4c7c5g1f3b8c6f1b5g7g6b5c6b7c6e1g1f8g7 f1e1d8c7c2c3d7d6h2h3g8f6e4e5f6d5e5d6c7d6 11 21
+e2e4c7c5g1f3b8c6f1b5g7g6b5c6d7c6h2h3 g8f6d2d3f8g7e1g1f6h5a2a4a7a5f1e1 8 -38 e2e4c7c5g1f3b8c6f1b5g7g6b5c6d7c6h2h3f8g7 d2d3e7e5a2a4b7b6 9 47 e2e4c7c5g1f3b8c6f1b5g7g6b5c6d7c6h2h3f8g7a2a4 e7e5d2d3a7a5b1d2d8c7b2b3b7b6d2c4 10 -44 e2e4c7c5g1f3b8c6f1b5g7g6e1g1 f8g7f1e1d7d6h2h3e7e5c2c3g8e7d2d4e5d4 10 -41 e2e4c7c5g1f3b8c6f1b5g7g6e1g1f8g7 a2a4d7d6d2d4c5d4f3d4c8d7c1e3 9 23 e2e4c7c5g1f3d7d6a2a3g8f6 b1c3g7g6d2d4c5d4f3d4f8g7c1e3e8g8f2f3b8c6d1d2d6d5 13 13 e2e4c7c5g1f3d7d6a2a3g8f6b1c3a7a6 d2d4c5d4f3d4c8d7 10 31 e2e4c7c5g1f3d7d6a2a4g8f6 b1c3g7g6d2d4c5d4f3d4a7a6f1c4 12 21 e2e4c7c5g1f3d7d6a2a4g8f6b1c3 a7a6h2h3e7e6d2d4c5d4f3d4f8e7c1e3e8g8 11 -25 e2e4c7c5g1f3d7d6b1a3g8f6 f1b5c8d7d2d3 10 -17 e2e4c7c5g1f3d7d6b1a3g8f6e4e5 d6e5f3e5a7a6f1e2e7e6e2f3d8c7d1e2f8e7a3c4 12 16 e2e4c7c5g1f3d7d6b1c3e7e5 f1c4h7h6h2h3c8e6c3d5g8f6d2d3f6d5e4d5 11 26 e2e4c7c5g1f3d7d6b1c3e7e5f1c4 f8e7d2d3g8f6h2h3b8c6 10 -29 e2e4c7c5g1f3d7d6b1c3e7e5f1c4f8e7 h2h3g8f6d2d3e8g8a2a4b8c6e1g1c8e6 9 29
+e2e4c7c5g1f3d7d6b2b3g8f6 b1c3g7g6d2d4c5d4f3d4f8g7c1b2b8c6d1d2 10 -13 e2e4c7c5g1f3d7d6b2b3g8f6e4e5 d6e5c1b2e5e4f3e5a7a6f2f4g7g6f1c4e7e6e1g1 10 84 e2e4c7c5g1f3d7d6b2b4c5b4 d2d4g8f6f1d3g7g6a2a3b4a3h2h3 12 -8 e2e4c7c5g1f3d7d6b2b4c5b4d2d4 g8f6f1d3g7g6a2a3b4a3e4e5d6e5d4e5f6d5e1g1b8c6 11 4 e2e4c7c5g1f3d7d6c2c3g8f6 d1c2d8c7f1c4e7e6e1g1d6d5e4d5e6d5c4b5b8c6d2d4 10 18 e2e4c7c5g1f3d7d6c2c3g8f6f1d3 g7g6d3c2f8g7h2h3e7e5d2d4e5d4c3d4c5d4f3d4b8c6b1c3 11 -24 e2e4c7c5g1f3d7d6c2c4e7e5 b1c3b8c6d2d3g7g6f1e2f8g7c3d5g8e7h2h4h7h6h4h5g6g5 12 0 e2e4c7c5g1f3d7d6c2c4e7e5d2d3 b8c6b1c3g7g6g2g3f8g7f1g2a8b8e1g1 11 1 e2e4c7c5g1f3d7d6d1e2b8c6 g2g3g8f6f1g2g7g6c2c3e7e5d2d3f8g7c1g5 10 -23 e2e4c7c5g1f3d7d6d1e2b8c6g2g3 g7g6d2d3f8g7c2c3g8f6f1g2e8g8e1g1b7b5 12 36 e2e4c7c5g1f3d7d6d1e2b8c6g2g3g7g6 f1g2e7e5e1g1f8g7c2c3g8e7f1d1e8g8b1a3 9 -25 e2e4c7c5g1f3d7d6d2d3e7e5 g2g3g8f6f1g2b8c6b1c3f8e7c3d5f6d5e4d5c6b4f3d2b4a6 12 4 e2e4c7c5g1f3d7d6d2d3e7e5g2g3 g7g6f1g2f8g7a2a4b8c6f3d2c8e6 13 -1 e2e4c7c5g1f3d7d6d2d4c5d4f3d4g8f6b1c3a7a6c1e3e7e5 d4b3f8e7f2f3c8e6d1d2b8d7e1c1b7b5c1b1 11 36
+e2e4c7c5g1f3d7d6d2d4c5d4f3d4g8f6b1c3a7a6c1e3e7e5d4b3 c8e6d1d2f8e7e1c1b8d7f2f3 9 -39 e2e4c7c5g1f3d7d6d2d4c5d4f3d4g8f6b1c3a7a6c1e3f6g4 e3g5h7h6g5h4g7g5h4g3 10 58 e2e4c7c5g1f3d7d6d2d4c5d4f3d4g8f6b1c3a7a6f2f3 e7e5d4b3f8e7c1e3e8g8d1d2c8e6e1c1b7b5c3d5f6d5e4d5 11 -24 e2e4c7c5g1f3d7d6d2d4c5d4f3d4g8f6b1c3g7g6c1e3 b8c6f2f3e7e5d4c6b7c6f1c4f8e7d1d2c8e6c4e6f7e6 10 -73 e2e4c7c5g1f3d7d6d2d4c5d4f3d4g8f6b1c3g7g6c1e3b8c6 f2f3f8g7d1d2d6d5d4c6b7c6e1c1e8g8 10 60 e2e4c7c5g1f3d7d6d2d4g8f6 b1c3c5d4d1d4b8c6f1b5e7e5d4d3f8e7c1g5 11 42 e2e4c7c5g1f3d7d6e1e2g8f6 b1c3c8g4e2e1b8c6f1b5a7a6b5c6b7c6 9 -43 e2e4c7c5g1f3d7d6e1e2g8f6b1c3 a7a6e2e1e7e6g2g3b7b5f1g2c8b7d2d3 12 47 e2e4c7c5g1f3d7d6e4e5d6e5 f3e5a7a6b1c3g8f6f1e2g7g6e1g1f8g7f1e1f6d7e5d7c8d7 10 10 e2e4c7c5g1f3d7d6e4e5d6e5f3e5 a7a6d1f3g8f6b1c3e7e6c3e4 10 1 e2e4c7c5g1f3d7d6f1a6b8a6 c2c3c8d7e1g1g8f6d2d4c5d4 13 -724 e2e4c7c5g1f3d7d6f1a6b8a6c2c3 d8c7d2d4e7e5b1a3c8d7e1g1f8e7d4e5d6e5a3c4f7f6d1d5 13 714 e2e4c7c5g1f3d7d6f1a6b8a6c2c3g7g6 e1g1f8g7d2d4c8d7f1e1a8c8e4e5d6e5d4e5g8h6d1e2e8g8 13 -751 e2e4c7c5g1f3d7d6f1b5b8d7d2d4 c5d4d1d4e7e5d4d3g8f6c2c4a7a6b5d7c8d7e1g1 10 -14
+e2e4c7c5g1f3d7d6f1c4g8f6 b1c3e7e6d2d4c5d4f3d4f8e7c1e3e8g8e1g1b8c6 12 14 e2e4c7c5g1f3d7d6f1c4g8f6b1c3 e7e6d2d4c5d4f3d4a7a6a2a4f8e7e1g1e8g8c1e3b8d7 11 -19 e2e4c7c5g1f3d7d6f1d3g7g6 c2c3g8f6e1g1b8c6 12 16 e2e4c7c5g1f3d7d6f1d3g7g6e1g1 g8f6d3b5c8d7b5d7d8d7f1e1b8c6c2c3 11 -4 e2e4c7c5g1f3d7d6f1e2g8f6 b1c3e7e5e2c4f8e7d2d3b8c6 11 16 e2e4c7c5g1f3d7d6f1e2g8f6b1c3 e7e5e2c4f8e7e1g1b8c6d2d3h7h6h2h3e8g8f3d2a7a6 11 -12 e2e4c7c5g1f3d7d6f3d4c5d4 c2c3b8c6f1b5c8d7c3d4 14 -718 e2e4c7c5g1f3d7d6f3d4c5d4c2c3 d6d5d1a4c8d7a4d4d5e4d4e4b8c6f1b5 14 715 e2e4c7c5g1f3d7d6f3d4c5d4c2c3e7e6 c3d4d6d5e4e5b8c6f1b5c8d7 14 -699 e2e4c7c5g1f3d7d6f3e5d6e5 d1h5d8c7b1c3b8c6f1b5g8f6h5g5a7a6b5c6b7c6 14 -764 e2e4c7c5g1f3d7d6f3e5d6e5f1c4 g8f6e1g1e7e6b1c3f8e7f2f4e5f4f1f4b8c6f4f2 13 765 e2e4c7c5g1f3d7d6f3e5d6e5f1c4g7g6 d2d3b8c6e1g1g8f6c1e3f6d7b1c3 13 -749 e2e4c7c5g1f3d7d6f3g1g8f6 b1c3a7a6g1f3e7e6d2d4c5d4f3d4b7b5f1d3c8b7 13 -35 e2e4c7c5g1f3d7d6f3g5g8f6 f1b5c8d7b5d7d8d7d2d3h7h6g5f3e7e6e1g1 10 -20
+e2e4c7c5g1f3d7d6f3g5g8f6b1c3 b8c6f2f4e7e6f1e2f8e7e1g1e8g8d2d3d6d5 10 25 e2e4c7c5g1f3d7d6f3g5g8f6b1c3e7e6 g5f3f8e7g2g3d6d5e4d5e6d5d2d4 10 -29 e2e4c7c5g1f3d7d6f3h4g8f6 d2d3g7g6g2g3b7b5c2c3f8g7f1g2e8g8e1g1 13 -29 e2e4c7c5g1f3d7d6f3h4g8f6d2d3 b8c6g2g3d6d5e4d5f6d5f1g2g7g6b1d2f8g7 11 34 e2e4c7c5g1f3d7d6g2g3g8f6 b1c3e7e5d2d3b8c6f1g2f8e7h2h3 10 1 e2e4c7c5g1f3d7d6g2g3g8f6b1c3 b8c6d2d4c8g4d4d5c6d4f1g2g7g6h2h3g4f3g2f3d4f3d1f3 13 -8 e2e4c7c5g1f3d7d6g2g3g8f6b1c3b8c6 d2d4c5d4f3d4g7g6f2f3c6d4d1d4f8g7c1e3e8g8d4d2c8e6 12 3 e2e4c7c5g1f3d7d6g2g4c8g4 f1e2g8f6d2d4g4f3e2f3c5d4d1d4b8c6 10 -236 e2e4c7c5g1f3d7d6g2g4c8g4h2h3 g4h5c2c3g8f6d2d3g7g6c1e3f8g7b1d2e8g8f1e2b8c6f3h2 13 258 e2e4c7c5g1f3d7d6g2g4c8g4h2h3g4h5 d2d4c5d4f1e2b8c6f3d4h5e2d4e2g8f6b1c3g7g6c1e3f8g7 14 -261 e2e4c7c5g1f3d7d6h1g1g8f6 b1c3b8c6g1h1c8d7d2d4c5d4 13 -8 e2e4c7c5g1f3d7d6h1g1g8f6b1c3 g7g6d2d4c5d4d1d4 11 51 e2e4c7c5g1f3d7d6h2h3g8f6 b1c3a7a6d2d4c5d4f3d4e7e6a2a4f8e7c1e3b8c6d4c6b7c6 12 13 e2e4c7c5g1f3d7d6h2h3g8f6b1c3 a7a6d2d4c5d4f3d4e7e6g2g4d6d5f1g2f6e4c3e4d5e4g2e4 13 -22
+e2e4c7c5g1f3d7d6h2h4c8g4 d2d4c5d4d1d4b8c6f1b5g8f6b1c3f6d7d4e3g7g6 11 16 e2e4c7c5g1f3d7d6h2h4c8g4c2c3 g8f6d1b3d8c7d2d4f6e4f1c4e7e6d4d5e6d5c4d5e4f6b3b7 14 8 e2e4c7c5g1f3e7e6d2d4c5d4f3d4a7a6 c2c4d8c7b1c3g8f6f2f4f8b4f1d3d7d5 9 46 e2e4c7c5g1f3e7e6d2d4c5d4f3d4a7a6c2c4 g8f6b1c3f8b4f1d3b4c3b2c3d7d6e1g1e6e5d4f5c8f5e4f5 11 -32 e2e4c7c5g1f3e7e6d2d4c5d4f3d4a7a6c2c4g8f6 b1c3d8c7h2h3f8b4f1d3b4c3b2c3d7d6c1a3e8g8 12 33 e2e4c7c5g1f3e7e6d2d4c5d4f3d4b8c6b1c3g8f6 d4c6b7c6e4e5f6d5c3e4d8c7f2f4f8e7 11 38 e2e4c7c5g1f3e7e6d2d4c5d4f3d4b8c6b1c3g8f6d4c6 b7c6e4e5f6d5c3e4d8c7f2f4c7b6a2a3a7a5c2c4d5e3d1d3 15 -44 e2e4c7c5g1f3e7e6d2d4c5d4f3d4b8c6b1c3g8f6d4c6b7c6 e4e5f6d5c3e4d8a5c1d2a5c7f2f4 11 63 e2e4c7c5g1f3e7e6d2d4c5d4f3d4g8f6 b1c3d7d6c1e3f8e7d1e2e8g8 9 40 e2e4c7c5g1f3e7e6d2d4c5d4f3d4g8f6b1c3 b8c6d4b5d7d6c1f4e6e5f4g5a7a6b5a3f8e7 10 -26 e2e4c7c5g1f3g7g6c2c3 d7d5e4d5d8d5d2d4g8f6b1a3f8g7a3b5b8a6c1e3 10 -32 e2e4c7c5g1f3g7g6c2c3d7d6 d2d4d8c7c1f4f8g7b1a3a7a6a3c4b7b5c4e3c8b7a2a4c5d4 11 73 e2e4c7c5g1f3g7g6c2c3d7d6d2d4 g8f6f1d3c5d4c3d4c8g4e1g1 11 -77 e2e4c7c5g1h3b8c6 b1c3e7e6f1b5g8e7e1g1a7a6b5e2c6d4 11 -38
+e2e4c7c5g1h3b8c6d2d3 g8f6h3f4e7e6c2c3 10 50 e2e4c7c5g2g3g7g6 d2d4c5d4d1d4g8f6b1c3b8c6d4d1b7b6g1e2c8a6 11 5 e2e4c7c5g2g3g7g6f1g2 b8c6g1f3f8g7e1g1d7d6c2c3e7e5 12 13 e2e4c7c5g2g4d7d5 h2h3h7h5g4g5e7e6d2d3g8e7 10 -77 e2e4c7c5g2g4d7d5d2d3 d5e4h2h3e4d3d1d3d8d3f1d3g8f6b1c3 11 90 e2e4c7c5h2h3g7g6 g1f3f8g7c2c3g8f6e4e5f6d5d1b3d5c7d2d4c5d4c3d4d7d6 12 19 e2e4c7c5h2h3g7g6f1c4 g8f6b1c3b8c6c4b3e7e6d2d3f8g7 12 -6 e2e4c7c5h2h3g7g6f1c4d7d6 g1f3f8g7e1g1g8f6b1c3b8c6d2d4c5d4f3d4e8g8 12 7 e2e4c7c5h2h4b8c6 g1f3g7g6h4h5g8f6h5g6f7g6b1c3f8g7f1c4f6e4c3e4 11 -4 e2e4c7c5h2h4b8c6g1f3 g8f6b1c3e7e5f1c4f6e4c3e4d7d5c4b5d5e4f3e5 10 14 e2e4c7c6a2a3d7d5 e4e5c6c5c2c3d5d4g1f3b8c6f1b5d4d3d1a4e7e6a4e4 14 11 e2e4c7c6a2a3d7d5e4e5 c6c5d2d4c5d4d1d4b8c6d4f4g7g6b1c3f8g7 9 8 e2e4c7c6a2a4d7d5 e4e5c6c5f1b5c8d7e5e6f7e6g1f3a7a6b5d7d8d7 13 2 e2e4c7c6a2a4d7d5b1c3 d5d4c3e2e7e5g1f3g8f6f3e5f6e4e5f3d4d3 10 13
+e2e4c7c6b1a3d7d5 e4e5c8f5d2d4e7e6g1f3c6c5 11 -9 e2e4c7c6b1a3d7d5e4e5 c8f5c2c3e7e6a3c2f7f6d2d4f6e5d4e5b8d7f2f4g8h6g1f3 11 -1 e2e4c7c6b1c3d7d5 d2d4d5e4c3e4g8f6e4g3c8g4d1d2b8d7 10 28 e2e4c7c6b1c3d7d5d2d4 d5e4c3e4g8f6e4f6e7f6f1c4f8d6d1e2d8e7c2c3c8f5a2a4 15 -16 e2e4c7c6b2b3d7d5 e4e5c8f5d2d4e7e6f1d3f5d3d1d3c6c5c2c3c5d4 13 -7 e2e4c7c6b2b3d7d5e4d5 c6d5g1f3c8g4c2c4g8f6f1e2b8c6e1g1 10 15 e2e4c7c6b2b3d7d5e4d5c6d5 g1f3b8c6f1b5c8g4c1b2e7e6e1g1g8f6b5c6b7c6 9 -17 e2e4c7c6b2b4e7e5 d2d4d7d5a2a3d5e4d4e5d8d1e1d1 9 -38 e2e4c7c6c2c3d7d5 e4e5c8f5d2d4e7e6g1f3c6c5f1d3g8e7e1g1f5d3d1d3e7c6 12 33 e2e4c7c6c2c3d7d5e4e5 c8f5d2d4e7e6b1d2c6c5f1b5b8d7g1e2a7a6b5a4b7b5 11 -20 e2e4c7c6c2c3d7d5e4e5c8f5 d2d4e7e6g1f3b8d7f1e2h7h6e1g1g8e7a2a4c6c5c1e3 12 40 e2e4c7c6c2c4d7d5 c4d5c6d5e4d5g8f6g1f3f6d5f1c4b8c6e1g1e7e6 11 23 e2e4c7c6c2c4d7d5c4d5 c6d5e4d5g8f6f1c4f6d5b1c3e7e6g1f3d5c3b2c3 11 -20 e2e4c7c6c2c4d7d5c4d5c6d5 e4d5g8f6f1b5c8d7b5c4d8c7 10 21
+e2e4c7c6d1e2c6c5 g2g3b8c6g1f3e7e5b1c3g8f6f1g2d7d6c3d5f6d5 12 12 e2e4c7c6d1e2c6c5f2f4 b8c6g1f3g7g6e2f2d7d6f1c4g8f6b1c3 9 2 e2e4c7c6d1f3e7e5 f3g3d7d6f1e2h7h5f2f4e5f4g3f4g8f6b1c3f8e7 9 -5 e2e4c7c6d1f3e7e5f3g3 d7d6f1e2g8f6d2d3h7h5h2h4c6c5g1f3b8c6 10 8 e2e4c7c6d1g4d7d5 g4h4d5e4b1c3c8f5c3e4 10 -37 e2e4c7c6d1g4d7d5g4h4 d5e4h4e4g8f6e4e2e7e5b1c3f8e7e2e5 10 58 e2e4c7c6d1h5g8f6 h5e2e7e5d2d4e5d4e4e5f6d5g1f3f8e7f3d4d7d6e5d6d8d6 12 -32 e2e4c7c6d1h5g8f6h5e2 e7e5d2d4e5d4e4e5f6d5g1f3f8b4c1d2e8g8f3d4 10 40 e2e4c7c6d2d3d7d5 g1f3d5e4d3e4d8d1e1d1g7g6d1e1b8d7 11 12 e2e4c7c6d2d3d7d5f2f4 d5e4d3e4d8d1e1d1g8f6f1d3f6d7g1f3d7c5b1c3 12 -1 e2e4c7c6d2d3d7d5f2f4d5e4 d3e4d8d1e1d1g8f6b1c3e7e5g1f3e5f4c1f4f6g4 11 10 e2e4c7c6d2d4d7d5b1c3d5e4c3e4c8f5e4g3f5g6 g1f3b8d7h2h4h7h6h4h5g6h7f1d3h7d3d1d3e7e6e1g1 11 29 e2e4c7c6d2d4d7d5b1c3d5e4c3e4c8f5e4g3f5g6h2h4 h7h6g1f3b8d7h4h5g6h7f1d3h7d3d1d3 11 -22 e2e4c7c6d2d4d7d5b1c3d5e4c3e4c8f5f1d3 d8d4g1e2d4d8e2g3f5e4g3e4e7e6d1e2 10 18
+e2e4c7c6d2d4d7d5b1c3d5e4c3e4c8f5f1d3f5e4 d3e4g8f6e4f3b8d7c1f4d8a5d1d2a5d2f4d2e7e5d4e5d7e5 12 17 e2e4c7c6d2d4d7d5b1c3d5e4c3e4g8f6 e4f6e7f6f1c4f8d6d1e2d8e7c1d2c8e6e1c1e8g8g1f3e7d7 13 16 e2e4c7c6d2d4d7d5b1c3d5e4c3e4g8f6e4f6 e7f6f1c4f8e7g1f3e8g8e1g1b8d7c4b3 9 -15 e2e4c7c6d2d4d7d5b1c3d5e4c3e4g8f6e4f6e7f6 f1c4f8d6d1e2d8e7c1d2c8e6e1c1e8g8g1f3e6c4e2c4e7d7 13 22 e2e4c7c6d2d4d7d5e4d5c6d5c2c4g8f6 b1c3b8c6g1f3c8g4c1e3e7e6c4c5f8e7f1b5e8g8h2h3g4h5 12 11 e2e4c7c6d2d4d7d5e4d5c6d5c2c4g8f6b1c3 e7e6g1f3f8b4f1d3e8g8c4d5e6d5 12 -18 e2e4c7c6d2d4d7d5e4d5c6d5c2c4g8f6g1f3 g7g6b1c3b8c6c4d5f6d5f1c4d5c3b2c3f8g7e1g1e8g8f1e1 12 -18 e2e4c7c6d2d4d7d5e4d5c6d5f1d3g8f6 h2h3e7e6g1f3f8d6e1g1h7h6c2c3b8c6f1e1d8c7b1d2c8d7 12 18 e2e4c7c6d2d4d7d5e4d5c6d5f1d3g8f6h2h3 e7e6g1f3f8d6e1g1b8c6c2c3e8g8f1e1d8c7a2a4c8d7 13 -28 e2e4c7c6d2d4d7d5e4d5c6d5f1d3g8f6h2h3b8c6 g1f3c6b4f3e5e7e6d3b5c8d7e5d7f6d7c2c3b4c6d1a4 13 30 e2e4c7c6d2d4d7d5e4e5c8f5b1c3e7e6 g1f3b8d7f1d3g8e7c3e2f5d3d1d3c6c5c2c3 9 23 e2e4c7c6d2d4d7d5e4e5c8f5b1c3e7e6g1f3 b8d7f1d3g8e7c3e2c6c5c2c3f5d3d1d3 9 -22 e2e4c7c6d2d4d7d5e4e5c8f5g1f3 e7e6f1e2c6c5e1g1b8c6b1c3a7a6 9 -40 e2e4c7c6d2d4d7d5e4e5c8f5h2h4 h7h5f1d3f5d3d1d3e7e6g1f3c6c5c1g5d8b6d4c5f8c5e1g1 14 -35
+e2e4c7c6d2d4d7d5e4e5c8f5h2h4h7h5 c2c4e7e6b1c3g8e7g1f3b8d7c4d5e7d5 10 32 e2e4c7c6e1e2d7d5 e4d5c8g4f2f3g4f5e2e1c6d5c2c3e7e5d2d4f8d6d4e5d6e5 11 -77 e2e4c7c6e1e2d7d5e4d5 c8g4f2f3g4f5d2d4c6d5e2e1b8c6c2c3e7e5f1d3f5d3d1d3 13 82 e2e4c7c6e4e5d7d6e5d6 e7d6d2d4d6d5g1f3g8f6f1d3f8d6d1e2d8e7e2e7d6e7c1e3 12 -1 e2e4c7c6f1a6b8a6 g1f3d7d5e4d5c6d5c2c3a6b8f3e5e7e6d2d4f8d6e1g1b8c6 14 -763 e2e4c7c6f1a6b8a6g1f3 d7d6c2c3g8f6e1g1g7g6 14 770 e2e4c7c6f1a6b8a6g1f3d7d5 e4d5c6d5f3e5e7e6d2d4 14 -742 e2e4c7c6f1b5c6b5 g1f3d7d6e1g1a7a6d2d4e7e6b1c3f8e7e4e5 15 -666 e2e4c7c6f1b5c6b5g1f3 d7d5e4d5g8f6e1g1f6d5b1c3e7e6c3b5a7a6b5c3b7b5 15 696 e2e4c7c6f1b5c6b5g1f3e7e6 e1g1d7d6d2d4f8e7f1e1 14 -692 e2e4c7c6f1c4d7d5 e4d5c6d5c4b3c8f5g1f3e7e6b1c3 11 -8 e2e4c7c6f1c4d7d5e4d5 c6d5c4b5b8c6d2d4c8f5c2c4d5c4 11 19 e2e4c7c6f1d3d7d5 b1c3e7e5g1f3f8d6e4d5g8f6d5c6b8c6c3e4e8g8 9 -1 e2e4c7c6f1d3d7d5g1f3 c8g4h2h3g4h5e4d5c6d5g2g4h5g6d3g6h7g6 10 12
+e2e4c7c6f1e2d7d5 e4e5c6c5c2c3d5d4d2d3e7e6b1d2g8e7d2e4e7g6g1f3 10 6 e2e4c7c6f1e2d7d5e4e5 c6c5c2c3c8f5d2d4 10 -8 e2e4c7c6f2f3d7d5 d2d4e7e5d4e5 11 13 e2e4c7c6f2f3d7d5d2d4 e7e6b1c3f8e7c1e3d8b6c3a4b6a5c2c3d5e4 12 -16 e2e4c7c6f2f4d7d5 d2d3d5e4d3e4d8d1e1d1g8f6f1d3e7e5g1f3e5f4c1f4 12 12 e2e4c7c6g1e2d7d5 e4d5c6d5d2d4b8c6c2c3g7g6 13 1 e2e4c7c6g1e2d7d5e4d5 c6d5d2d4b8c6c2c3g7g6b1d2g8f6g2g3e7e5f1g2e5d4e2d4 9 8 e2e4c7c6g1e2d7d5e4d5c6d5 d2d4b8c6b1d2g8f6c2c3e7e6d2f3f8d6e2g3 11 -13 e2e4c7c6g1f3d7d5 e4e5c8g4h2h3g4f3d1f3e7e6f3b3b8d7d2d4d8b6 9 21 e2e4c7c6g1f3d7d5e4e5 c8g4d2d4e7e6c2c3g4h5h2h3 12 -9 e2e4c7c6g1h3d7d5 b1c3d5d4c3e2e7e5d2d3f8e7g2g3c6c5f1g2 10 -56 e2e4c7c6g1h3d7d5b1c3 d5d4c3e2e7e5d2d3c6c5c1d2b8c6g2g3c8g4f1g2f8e7 12 59 e2e4c7c6g2g3d7d5 d2d3e7e5g1f3f8d6f1g2g8f6e1g1d5e4d3e4 11 -7 e2e4c7c6g2g3d7d5e4e5 c6c5c2c3c8f5d2d4b8c6g1f3e7e6f1g2c5d4f3d4f5g6d4c6 11 10
+e2e4c7c6g2g4d7d5 d2d4d5e4h2h3g7g6b1c3f8g7c3e4 9 -40 e2e4c7c6g2g4d7d5d2d4 d5e4b1c3e7e5c3e4e5d4d1e2c8e6f1g2g8f6e4g5f8b4e1f1 12 62 e2e4c7c6h2h3d7d5 e4e5c8f5d2d4e7e6g1f3c6c5c2c3b8c6f1e2f5g6e1g1 13 9 e2e4c7c6h2h3d7d5e4e5 c8f5d2d4e7e6g1f3c6c5f1e2b8c6e1g1a7a6 11 -11 e2e4c7c6h2h3d7d5e4e5c8f5 g1f3e7e6d2d4c6c5c2c3b8c6f1e2f8e7e1g1a7a6c1e3d8b6 12 16 e2e4c7c6h2h4d7d5 e4e5c6c5c2c3b8c6 9 -8 e2e4c7c6h2h4d7d5e4e5 d5d4g1f3c8g4f1e2d8d5f3d4g4e2d4e2 9 7 e2e4d7d5e4d5d8d5b1c3d5a5d2d4c8f5 g2g4f5e4g1f3e7e6c1d2e4c6a2a3a5b6b2b4c6f3d1f3b8c6 9 119 e2e4d7d5e4d5d8d5b1c3d5a5d2d4g8f6g1f3c7c6 f1c4c8g4h2h3g4f3d1f3e7e6c1d2a5d8e1c1d8d4c4b3 12 77 e2e4d7d5e4d5d8d5b1c3d5a5d2d4g8f6g1f3c7c6f1d3 c8f5d3f5a5f5e1g1b8d7c3e2f5a5c2c4e7e6c1d2 11 -49 e2e4d7d5e4d5d8d5b1c3d5d6d2d4g8f6 g1f3b8c6d4d5c6b4c3b5d6d8c2c4c7c6a2a3 10 81 e2e4d7d5e4d5d8d5b1c3d5d6d2d4g8f6g1f3c7c6 h2h3g7g6g2g3d6d8f1g2f8g7e1g1c8e6f3g5 10 87 e2e4d7d5e4d5d8d5b1c3d5d8 d2d4g8f6g1f3c8f5f1d3f5d3d1d3c7c6c1f4e7e6e1c1f8d6 12 70 e2e4d7d5e4d5d8d5b1c3d5d8d2d4 g8f6g1f3e7e6f1d3b8c6c1e3f8b4d1e2 11 -81
+e2e4d7d5e4d5d8d5b1c3d5d8d2d4g8f6 g1f3g7g6c1f4f8g7f1c4b8c6e1g1 13 78 e2e4d7d5e4d5g8f6d2d4 f6d5c2c4d5f6g1f3g7g6f1e2f8g7b1c3 11 -77 e2e4d7d5e4d5g8f6d2d4f6d5 g1f3g7g6c2c4d5b6h2h3f8g7b1c3e8g8f1e2c7c5d4d5e7e6 12 69 e2e4d7d5e4d5g8f6g1f3 f6d5d2d4c8f5f1d3f5d3d1d3d5b4 9 -37 e2e4d7d5e4d5g8f6g1f3d8d5 d2d4d5a5c2c3g7g6f1c4 11 93 e2e4d7d6d2d4g8f6b1c3e7e5 g1f3b8d7h2h3a7a6f1d3b7b5 12 43 e2e4d7d6d2d4g8f6b1c3e7e5g1f3 b8d7a2a4f8e7a4a5a7a6f1d3 9 -38 e2e4d7d6d2d4g8f6b1c3g7g6f2f4 f8g7f1d3e8g8g1f3c7c5d4c5 9 -52 e2e4d7d6d2d4g8f6b1c3g7g6f2f4f8g7 g1f3e8g8f1e2b8c6e1g1c8g4d4d5c6b4 11 88 e2e4e7e5a2a3g8f6 b1c3d7d5e4d5f6d5d2d4d5c3b2c3b8c6f1b5 11 -12 e2e4e7e5a2a3g8f6b1c3 d7d5e4d5f6d5g1f3d5c3b2c3e5e4d1e2d8e7f3d4 9 10 e2e4e7e5a2a4g8f6 g1f3b8c6b1c3f8b4f1d3d7d5e4d5f6d5d3e4c8e6 10 -24 e2e4e7e5a2a4g8f6b1c3 f8b4c3d5f6d5e4d5e8g8g1e2f8e8e2g3b4f8 9 25 e2e4e7e5b1a3g8f6 a3c4d7d6d2d3c8e6c4d2a7a5 10 -47
+e2e4e7e5b1a3g8f6a3c4 b8c6g1f3d7d5e4d5d8d5c4e3d5d6d2d3c8e6c2c3 11 55 e2e4e7e5b1c3b8c6 g1f3g8f6f1b5c6d4f3d4e5d4e4e5d4c3e5f6d8f6d2c3f6e5 13 17 e2e4e7e5b1c3g8f6g1f3 b8c6f1b5c6d4f3e5f6e4c3e4d4b5e1g1 12 -25 e2e4e7e5b2b3g8f6 b1c3f8c5g1e2 9 -78 e2e4e7e5b2b3g8f6b1c3 f8c5c1b2e8g8g1f3f8e8f1d3d7d5e1g1c7c6h2h3c5d6 11 76 e2e4e7e5c2c3g8f6 g1f3b8c6d2d4e5d4 10 -11 e2e4e7e5c2c3g8f6d2d4 f6e4f2f3e4d6d4e5d6f5f3f4d7d5g1f3f8c5f1b5b8c6 12 35 e2e4e7e5c2c4f8c5 g1f3b8c6f1e2d7d6b1c3g8e7d2d3 10 -28 e2e4e7e5c2c4f8c5g1f3 b8c6b1c3d7d6f1e2g8e7e1g1e8g8a2a3a7a5c3b5 10 35 e2e4e7e5d1e2b8c6 g1f3f8e7g2g3g8f6f1g2e8g8e1g1d7d5e4d5f6d5b1c3 11 -41 e2e4e7e5d1f3g8f6 f1c4b8c6g1e2c6b4c4b3d7d5e4d5e5e4f3g3 9 -70 e2e4e7e5d1f3g8f6f1c4 b8c6g1e2c6a5d2d3f8e7b1c3e8g8a2a3c7c6 10 20 e2e4e7e5d1f3g8f6f1c4c7c6 b1c3b7b5c4b3a7a5a2a3a5a4 10 -55 e2e4e7e5d1g4g8f6 g4e2b8c6g1f3f8c5d2d3e8g8c2c3d7d5e2c2c8e6f1e2 11 -110
+e2e4e7e5d1g4g8f6g4e2 f8c5g1f3b8c6d2d3e8g8c1g5h7h6g5f6d8f6b1c3 10 105 e2e4e7e5d1h5b8c6f1c4g7g6h5f3g8f6g1e2 f8g7b1c3e8g8d2d3d7d6a2a3h7h6h2h3g8h7c4a2 10 28 e2e4e7e5d1h5b8c6f1c4g7g6h5f3g8f6g1e2d7d6 h2h3f8g7a2a4e8g8d2d3c6b4b1a3c7c6c4b3h7h6 11 -25 e2e4e7e5d1h5b8c6f1c4g7g6h5f3g8f6g1e2f8g7b1c3 d7d6d2d3e8g8h2h3c8e6c1g5h7h6g5f6g7f6 10 23 e2e4e7e5d1h5d7d6 f1c4g7g6h5e2d8g5e1f1g5e7b1c3f8g7h2h4b8c6 10 -25 e2e4e7e5d1h5d7d6f1c4 g7g6h5f3g8f6d2d3f8g7b1c3c7c6a2a4e8g8c4a2d6d5e4d5 13 34 e2e4e7e5d2d3g8f6 g1f3b8c6g2g3f8c5f1g2d7d6e1g1e8g8 12 -15 e2e4e7e5d2d3g8f6g1f3 b8c6b1d2d7d5f1e2f8e7e1g1 10 13 e2e4e7e5d2d3g8f6g1f3b8c6 g2g3f8c5f1g2a7a5e1g1e8g8b1d2f8e8c2c3c5a7f1e1 13 -3 e2e4e7e5d2d4e5d4 g1f3f8b4c1d2d8e7f1e2g8f6e4e5 10 0 e2e4e7e5d2d4e5d4g1f3 f8b4b1d2b8c6f1b5g8f6e1g1e8g8e4e5f6g4b5c6d7c6 9 4 e2e4e7e5e1e2g8f6 d2d3d7d5e4d5f6d5e2e1b8c6c2c3f8c5g1f3e8g8f1e2 11 -133 e2e4e7e5e1e2g8f6b1c3 f8c5e2e1d7d5e4d5e8g8d2d3f6d5c3d5d8d5g1f3b8c6 11 126 e2e4e7e5e1e2g8f6b1c3f8c5 e2e1e8g8g1f3f8e8f1c4 10 -92
+e2e4e7e5f1a6b8a6 b1c3c7c5g1e2a6c7e1g1d7d6e2g3g8f6 13 -769 e2e4e7e5f1a6b8a6g1f3 d7d6d2d4f7f6e1g1f8e7h2h3c7c6b1c3d8d7c3e2 14 735 e2e4e7e5f1a6b8a6g1f3d7d6 c2c3g8f6d2d4c8d7e1g1f8e7f1e1e8g8d4e5d6e5 14 -765 e2e4e7e5f1b5c7c6 b5e2g8f6g1f3f6e4f3e5d7d5e1g1f8d6d2d4e8g8c1f4f8e8 12 -31 e2e4e7e5f1b5c7c6b5e2 d7d5e4d5c6d5d2d4e5e4c2c4g8f6b1c3 11 35 e2e4e7e5f1c4g8f6d2d3 c7c6g1f3d7d5c4b3d5e4d3e4d8d1e1d1f6e4 10 12 e2e4e7e5f1d3g8f6 b1c3f8c5g1f3e8g8e1g1b8c6c3d5f8e8 10 -24 e2e4e7e5f1d3g8f6b1c3 f8c5g1f3e8g8e1g1f8e8d3c4c7c6f3e5d7d5e4d5c6d5d2d4 11 22 e2e4e7e5f1e2g8f6 g1f3b8c6b1c3d7d5e2b5d5d4c3e2f8d6d2d3e8g8 9 4 e2e4e7e5f1e2g8f6g1f3 b8c6b1c3d7d5e4d5f6d5d2d4e5d4f3d4d5c3b2c3f8d6d4c6 12 6 e2e4e7e5f2f3g8f6 b1c3f8c5g1e2d7d5c3a4 8 -74 e2e4e7e5f2f3g8f6d2d4 e5d4d1d4b8c6d4f2d7d5b1c3d5d4c3d1a7a6a2a3 12 95 e2e4e7e5f2f4e5f4 g1f3f8e7f1c4d7d6 10 -20 e2e4e7e5f2f4e5f4g1f3 g8f6f1c4 8 40
+e2e4e7e5g1e2g8f6 b1c3b8c6d2d4e5d4e2d4f8b4d4c6b7c6e4e5 9 -3 e2e4e7e5g1e2g8f6b1c3 d7d5e4d5f6d5c3d5d8d5e2c3d5e6f1b5c7c6 12 15 e2e4e7e5g1e2g8f6b1c3d7d5 d2d4f6e4d4e5e4c3e2c3d5d4c3e4b8c6f2f4d8d5f1d3c8f5 10 -25 e2e4e7e5g1f3b8c6a2a3g8f6 b1c3d7d5e4d5f6d5f1b5d5c3b2c3f8d6d2d4e5d4d1e2d8e7 12 1 e2e4e7e5g1f3b8c6a2a3g8f6b1c3 d7d5f1b5f6e4d1e2e4c3e2e5f8e7e5c3e8g8d2d4f8e8e1g1 10 -2 e2e4e7e5g1f3b8c6a2a4g8f6 b1c3f8b4c3d5f6d5e4d5e5e4d5c6e4f3d1f3d7c6 11 -2 e2e4e7e5g1f3b8c6a2a4g8f6b1c3 f8b4f1b5c6d4c3a2d4f3d1f3b4c5b2b4 9 8 e2e4e7e5g1f3b8c6a2a4g8f6b1c3f8b4 c3d5f6d5e4d5e5e4d5c6e4f3d1f3d7c6f3e4b4e7f1d3g7g6 11 1 e2e4e7e5g1f3b8c6b1a3g8f6 a3c4d7d5e4d5d8d5c4e3d5c5d2d3c8e6 10 -41 e2e4e7e5g1f3b8c6b1a3g8f6a3c4 f6e4d1e2 12 82 e2e4e7e5g1f3b8c6b1c3g8f6d2d4 e5d4f3d4f8b4d4c6b7c6f1d3d7d5e4e5f6e4d3e4b4c3b2c3 13 -21 e2e4e7e5g1f3b8c6b1c3g8f6f1b5c6d4 f3d4e5d4e4e5d4c3e5f6d8f6d2c3f6e5b5e2f8c5c3c4e8g8 11 2 e2e4e7e5g1f3b8c6b1c3g8f6f1b5c6d4f3d4 e5d4e4e5d4c3e5f6d8f6d2c3f8d6e1g1e8g8f1e1 10 3 e2e4e7e5g1f3b8c6b1c3g8f6f1b5f8b4e1g1 e8g8c3d5b4c5c2c3f6e4d2d4e5d4c3d4 10 -16
+e2e4e7e5g1f3b8c6b1c3g8f6f1b5f8b4e1g1e8g8 c3d5f6d5e4d5c6d4f3d4e5d4d1f3b4c5a2a3d7d6b2b4c5b6 12 20 e2e4e7e5g1f3b8c6b1c3g8f6f1b5f8d6 d2d4e5d4f3d4a7a6d4c6d7c6b5d3e8g8e1g1f8e8 11 12 e2e4e7e5g1f3b8c6b2b3f8c5 f1b5g8e7e1g1 8 -17 e2e4e7e5g1f3b8c6b2b3f8c5f1b5 c6d4f3d4c5d4c2c3d4b6e1g1 10 24 e2e4e7e5g1f3b8c6b2b3f8c5f1b5g8e7 c1b2e8g8f3e5d7d5d2d4c5b4c2c3b4d6e4d5c6e5d4e5d6e5 10 -22 e2e4e7e5g1f3b8c6b2b4f8b4 c2c3b4a5f1b5g8f6e1g1e8g8f1e1f8e8 9 -142 e2e4e7e5g1f3b8c6b2b4f8b4c2c3 b4a5f1b5g8f6e1g1e8g8f1e1d7d6b1a3a7a6b5c6b7c6 11 148 e2e4e7e5g1f3b8c6c2c3d7d5 d1a4f7f6e4d5d8d5d2d4c8d7f1c4d5e4c1e3 10 -4 e2e4e7e5g1f3b8c6c2c3d7d5d1a4 d5e4f3e5d8d5e5c6c8d7f1c4d5c6a4c6d7c6e1g1f8d6f1e1 10 19 e2e4e7e5g1f3b8c6c2c4f8c5d2d3 d7d6b1c3g8e7a2a3a7a5c1e3c6d4e3d4e5d4c3a4 11 42 e2e4e7e5g1f3b8c6d1e2f8c5 g2g3g8f6f1g2d7d5e4d5f6d5e1g1 8 -24 e2e4e7e5g1f3b8c6d1e2f8c5d2d3 g8f6c1e3c5b6c2c4e8g8h2h3 11 37 e2e4e7e5g1f3b8c6d2d3g8f6 g2g3f8c5f1g2a7a5f3e5c6e5d3d4 12 4 e2e4e7e5g1f3b8c6d2d3g8f6f1e2 d7d5e4d5f6d5e1g1f8e7d3d4e5e4 12 11
+e2e4e7e5g1f3b8c6d2d4e5d4f1c4 g8f6b1d2 10 19 e2e4e7e5g1f3b8c6d2d4e5d4f3d4g8f6d4c6b7c6b1c3 f8b4f1d3d7d5c1d2e8g8e1g1b4c3d2c3d5e4c3f6d8f6d3e4 12 -9 e2e4e7e5g1f3b8c6d2d4e5d4f3d4g8f6d4c6b7c6b1c3f8b4 f1d3e8g8e1g1d7d5e4d5c6d5c1g5c8e6c3b5b4e7 10 22 e2e4e7e5g1f3b8c6d2d4e5d4f3d4g8f6d4c6b7c6b1c3f8b4f1d3 e8g8e1g1d7d5e4d5c6d5c1g5c7c6f1e1h7h6 10 4 e2e4e7e5g1f3b8c6d2d4e5d4f3d4g8f6d4c6b7c6f1d3 d7d5d1e2f8e7e4e5 10 -12 e2e4e7e5g1f3b8c6e1e2d7d5 d2d3c8g4e2e1d5e4d3e4d8d1e1d1e8c8b1d2f7f5d1e1 11 -124 e2e4e7e5g1f3b8c6e1e2d7d5d2d3 g8f6e4d5f6d5e2e1c8e6f3g5e6f5b1c3f8b4c1d2e8g8 11 121 e2e4e7e5g1f3b8c6f1a6b7a6 b1c3g8e7d2d4d7d6e1g1c6d4f3d4e5d4d1d4d8d7b2b3 13 -643 e2e4e7e5g1f3b8c6f1a6b7a6b1c3 d7d6d2d4c8d7e1g1g8f6c3d5 14 629 e2e4e7e5g1f3b8c6f1a6b7a6b1c3d7d6 d2d4g8f6c1g5f8e7d4e5d6e5d1d8e7d8g5f6d8f6 14 -626 e2e4e7e5g1f3b8c6f1b5a7a6a2a3a6b5 e1g1d7d6b1c3g8f6c3b5f8e7f1e1c8g4 14 -709 e2e4e7e5g1f3b8c6f1b5a7a6a2a3a6b5b1c3 f8e7e1g1g8f6c3b5d7d5e4d5f6d5d2d4 13 680 e2e4e7e5g1f3b8c6f1b5a7a6a2a3a6b5b1c3d7d6 d2d4g8f6c3b5f8e7e1g1 14 -651 e2e4e7e5g1f3b8c6f1b5a7a6a2a4a6b5 e1g1a8a4a1a4b5a4b1c3d7d6d2d4e5d4f3d4 13 -725
+e2e4e7e5g1f3b8c6f1b5a7a6a2a4a6b5e1g1 g8f6d2d4d7d6b1c3f8e7c3b5e8g8c2c4e5d4f3d4 13 672 e2e4e7e5g1f3b8c6f1b5a7a6a2a4a6b5e1g1f8e7 d2d4d7d6b1c3g8f6c3b5e8g8f1e1e5d4b5d4 14 -680 e2e4e7e5g1f3b8c6f1b5a7a6b1a3a6b5 a3b5g8f6d2d4d7d6d4e5c6e5f3e5d6e5d1d8e8d8c1e3c8d7 15 -642 e2e4e7e5g1f3b8c6f1b5a7a6b1a3a6b5a3b5f8e7 e1g1d7d6d2d4e5d4f1e1g8f6b5d4e8g8d4c6b7c6e4e5f6d5 14 -646 e2e4e7e5g1f3b8c6f1b5a7a6b1c3a6b5 c3b5d7d6d2d4c6d4b5d4e5d4 14 -676 e2e4e7e5g1f3b8c6f1b5a7a6b1c3a6b5c3b5 d7d6e1g1f8e7f1e1c8g4a2a4 14 642 e2e4e7e5g1f3b8c6f1b5a7a6b1c3a6b5c3b5d7d6 d2d4c8d7e1g1g8f6b5c3f8e7f1e1e5d4f3d4e8g8 14 -668 e2e4e7e5g1f3b8c6f1b5a7a6b2b3a6b5 c1b2g8e7f3e5c6e5b2e5e7g6e5g3d7d6d2d4b5b4 14 -746 e2e4e7e5g1f3b8c6f1b5a7a6b2b3a6b5c1b2 d7d6b1c3b5b4c3d5g8f6 14 730 e2e4e7e5g1f3b8c6f1b5a7a6b2b3a6b5c1b2d7d6 d2d4c6d4f3d4e5d4d1d4g8e7b1c3e7c6c3b5c6d4 13 -656 e2e4e7e5g1f3b8c6f1b5a7a6b2b4a6b5 c1b2g8f6f3e5c6e5b2e5f8b4e1g1b4e7b1c3d7d6c3b5d6e5 13 -781 e2e4e7e5g1f3b8c6f1b5a7a6b2b4a6b5e1g1 f8b4c1b2d7d6d2d4e5d4f3d4g8e7d4c6e7c6b2g7h8g8 14 780 e2e4e7e5g1f3b8c6f1b5a7a6b2b4a6b5e1g1f8b4 c1b2d7d6d2d4c8g4d1d3g8e7d4e5e8g8 14 -768 e2e4e7e5g1f3b8c6f1b5a7a6b5a4g8f6b1c3d7d6 a4c6b7c6d2d4e5d4f3d4c6c5d4c6d8d7c6a5f8e7e1g1e8g8 11 32
+e2e4e7e5g1f3b8c6f1b5a7a6b5a4g8f6b1c3d7d6a4c6 b7c6d2d4e5d4f3d4c6c5d4e2f8e7e1g1e8g8h2h3 11 -24 e2e4e7e5g1f3b8c6f1b5a7a6b5a4g8f6e1g1f6e4 d2d4b7b5a4b3d7d5d4e5c8e6b1d2f8e7 9 27 e2e4e7e5g1f3b8c6f1b5a7a6b5a4g8f6e1g1f6e4d2d4 b7b5a4b3d7d5d4e5c8e6c2c3f8e7b3c2e8g8d1e2 11 -40 e2e4e7e5g1f3b8c6f1b5a7a6b5a4g8f6e1g1f6e4d2d4b7b5 a4b3d7d5d4e5c8e6c2c3f8c5b3c2f7f5b1d2c5a7 11 35 e2e4e7e5g1f3b8c6f1b5a7a6b5a4g8f6e1g1f8e7f1e1b7b5 a4b3e8g8a2a4a8b8b1c3b5b4 11 34 e2e4e7e5g1f3b8c6f1b5a7a6b5a4g8f6e1g1f8e7f1e1b7b5a4b3 e8g8c2c3d7d6h2h3f8e8d2d4c8b7b3c2e7f8 9 -45 e2e4e7e5g1f3b8c6f1b5a7a6b5a4g8f6e1g1f8e7f1e1b7b5a4b3e8g8 c2c3d7d5d2d4d5e4f3e5c6e5d4e5f6g4e1e4 10 37 e2e4e7e5g1f3b8c6f1b5a7a6b5a6a8a6 e1g1g8e7c2c3 14 -612 e2e4e7e5g1f3b8c6f1b5a7a6b5a6a8a6b1c3 d7d6e1g1c8g4f1e1g4h5c3d5 14 606 e2e4e7e5g1f3b8c6f1b5a7a6b5a6a8a6b1c3g8f6 d2d4d7d6e1g1f8e7 14 -633 e2e4e7e5g1f3b8c6f1b5a7a6b5c4g8f6 d2d3f8c5b1c3d7d6c1g5b7b5c4b3 9 -7 e2e4e7e5g1f3b8c6f1b5a7a6b5c4g8f6d2d3 f8c5e1g1d7d6a2a4h7h6b1c3 11 6 e2e4e7e5g1f3b8c6f1b5a7a6b5c4g8f6d2d3f8c5 c1e3c5e3f2e3d7d6d1d2c8e6c4e6f7e6d2e2h7h6e1g1 11 -7 e2e4e7e5g1f3b8c6f1b5a7a6b5c6d7c6 e1g1f7f6d2d4e5d4f3d4c6c5d4e2d8d1f1d1c8d7c1e3 10 6
+e2e4e7e5g1f3b8c6f1b5a7a6b5c6d7c6e1g1 f7f6d2d4e5d4f3d4c6c5d4e2d8d1f1d1c8d7c1f4e8c8b1c3 12 -13 e2e4e7e5g1f3b8c6f1b5a7a6b5d3f7f5 c2c4g8f6b1c3f5e4c3e4d7d5e4f6g7f6f3h4 9 -88 e2e4e7e5g1f3b8c6f1b5a7a6b5d3f7f5b1c3 g8f6e1g1f5e4c3e4d7d5e4f6d8f6f1e1e5e4 12 116 e2e4e7e5g1f3b8c6f1b5a7a6b5e2g8f6b1c3 d7d5e4d5f6d5e1g1f8c5f1e1e8g8d2d3d5c3b2c3 12 28 e2e4e7e5g1f3b8c6f1b5a7a6b5f1d7d5 e4d5d8d5b1c3d5d6g2g3c8g4f1g2e8c8 10 -62 e2e4e7e5g1f3b8c6f1b5a7a6b5f1d7d5d2d3 f7f5e4d5d8d5b1c3 9 77 e2e4e7e5g1f3b8c6f1b5a7a6c2c3a6b5 d2d4d7d6d1b3g8f6b3b5d8d7b5e2 14 -727 e2e4e7e5g1f3b8c6f1b5a7a6c2c3a6b5d1b3 d7d6d2d4f8e7b3b5d8d7e1g1h7h6b5e2 13 710 e2e4e7e5g1f3b8c6f1b5a7a6c2c3a6b5d1b3f8e7 d2d4g8f6b3b5e8g8f3e5c6e5b5e5g8h8 14 -730 e2e4e7e5g1f3b8c6f1b5a7a6c2c4a6b5 c4b5c6d4e1g1d4f3d1f3g8e7b1c3e7g6f1d1c7c6d2d4e5d4 15 -640 e2e4e7e5g1f3b8c6f1b5a7a6c2c4a6b5c4b5 c6d4e1g1g8e7f3e5e7g6f2f4 14 601 e2e4e7e5g1f3b8c6f1b5a7a6c2c4a6b5c4b5c6d4 e1g1d4f3d1f3d7d6b2b4g8f6c1b2f8e7a2a4e8g8d2d4c7c6 14 -658 e2e4e7e5g1f3b8c6f1b5a7a6d1e2a6b5 b1c3b5b4c3b5d7d6d2d4e5d4f3d4f8e7e2c4c8d7d4f5 13 -713 e2e4e7e5g1f3b8c6f1b5a7a6d1e2a6b5b1c3 b5b4c3d5d7d6e2c4g8f6d2d4f8e7e1g1e8g8c2c3c8d7c3b4 14 731
+e2e4e7e5g1f3b8c6f1b5a7a6d1e2a6b5b1c3b5b4 c3b5d7d6e1g1f8e7c2c3g8f6d2d4e8g8c3b4e5d4f3d4f8e8 14 -724 e2e4e7e5g1f3b8c6f1b5a7a6d2d3a6b5 b1c3b5b4c3d5f8e7e1g1g8f6f1e1d7d6d3d4e8g8c2c3f6d5 14 -700 e2e4e7e5g1f3b8c6f1b5a7a6d2d3a6b5e1g1 d7d6b1c3g8e7d3d4b5b4c3d5c6d4f3d4 14 726 e2e4e7e5g1f3b8c6f1b5a7a6d2d3a6b5e1g1d7d6 d3d4c8d7b1c3b5b4c3d5g8f6c2c3b4c3b2c3 14 -728 e2e4e7e5g1f3b8c6f1b5a7a6d2d4a6b5 d4d5c6b8f3e5d7d6e5f3g8f6e1g1f8e7b1c3e8g8f1e1b5b4 15 -644 e2e4e7e5g1f3b8c6f1b5a7a6d2d4a6b5d4d5 c6b8f3e5d7d6e5d3f8e7e1g1c7c6b1c3g8f6f2f4e8g8e4e5 15 636 e2e4e7e5g1f3b8c6f1b5a7a6d2d4a6b5d4d5c6e7 f3e5e7g6e5d3f8e7b1c3b5b4c3b5d7d6e1g1 15 -589 e2e4e7e5g1f3b8c6f1b5a7a6e1e2a6b5 b1c3b5b4c3d5c6d4f3d4e5d4e2e1c7c6d5f4d7d5 14 -824 e2e4e7e5g1f3b8c6f1b5a7a6e1e2a6b5h1e1 b5b4e2f1d7d6d2d4c6d4f3d4e5d4d1d4c7c5d4d3f8e7 14 782 e2e4e7e5g1f3b8c6f1b5a7a6e1e2a6b5h1e1g8f6 e2f1f8e7f1g1h7h6d2d4e5d4 13 -758 e2e4e7e5g1f3b8c6f1b5a7a6e1f1a6b5 b1c3b5b4c3d5d7d6d2d4c8e6c2c3f7f6d5b4 14 -799 e2e4e7e5g1f3b8c6f1b5a7a6e1f1a6b5b1c3 b5b4c3d5d7d6d2d4c6d4f3d4e5d4d1d4c7c5d4c4 13 775 e2e4e7e5g1f3b8c6f1b5a7a6e1f1a6b5b1c3b5b4 c3d5h7h6f1e1f8e7d2d4d7d6c1e3e5d4f3d4 14 -777 e2e4e7e5g1f3b8c6f1b5a7a6e1g1a6b5 f1e1d7d6b1c3b5b4c3d5f8e7 14 -683
+e2e4e7e5g1f3b8c6f1b5a7a6e1g1a6b5d2d4 d7d6b1c3b5b4c3b5e5d4f3d4f8e7d4f5e8f8f5e7g8e7 14 673 e2e4e7e5g1f3b8c6f1b5a7a6e1g1a6b5d2d4d7d6 b1c3b5b4c3d5g8f6c1g5f8e7d5e7d8e7c2c3c8g4 14 -712 e2e4e7e5g1f3b8c6f1b5a7a6f3d4c6d4 b5c4c7c6c4b3d7d5e4d5c6d5e1g1g8f6c2c3d4e6d2d4 14 -742 e2e4e7e5g1f3b8c6f1b5a7a6f3d4c6d4b5a4 b7b5c2c3b5a4c3d4e5d4e1g1c7c5d1a4g8e7d2d3d8c7 15 780 e2e4e7e5g1f3b8c6f1b5a7a6f3d4c6d4b5a4b7b5 a4b3d8g5e1f1g5h4d2d3d7d6c2c3d4e6 14 -761 e2e4e7e5g1f3b8c6f1b5a7a6f3e5a6b5 d2d4c6e5d4e5d7d6b1c3d6e5d1d8e8d8c3b5f8b4c2c3 14 -617 e2e4e7e5g1f3b8c6f1b5a7a6f3e5a6b5e5f3 d7d5e4d5d8d5e1g1b5b4d2d4c8e6c2c3g8f6c3b4f8b4b1c3 15 605 e2e4e7e5g1f3b8c6f1b5a7a6f3e5a6b5e5f3d7d6 b1c3b5b4c3d5g8f6c2c3f6d5e4d5 13 -654 e2e4e7e5g1f3b8c6f1b5a7a6f3g1a6b5 b1c3g8f6g1f3b5b4c3d5f8c5e1g1h7h6d2d4c5d4c2c3b4c3 14 -794 e2e4e7e5g1f3b8c6f1b5a7a6f3g5a6b5 d2d4e5d4e1g1d7d6g5f3c8g4h2h3g4h5f3d4h5d1 13 -799 e2e4e7e5g1f3b8c6f1b5a7a6f3g5a6b5g5f3 b5b4e1g1d7d6f1e1c6d4f3d4e5d4c2c3 13 791 e2e4e7e5g1f3b8c6f1b5a7a6f3g5a6b5g5f3d7d6 e1g1b5b4f1e1f8e7h2h3 14 -788 e2e4e7e5g1f3b8c6f1b5a7a6f3h4a6b5 h4f3d7d6e1g1c8d7b1c3 15 -809 e2e4e7e5g1f3b8c6f1b5a7a6f3h4a6b5h4f3f8e7 e1g1b5b4d2d4d7d6c2c3b4c3b1c3c6d4f3d4e5d4d1d4e7f6 13 -770
+e2e4e7e5g1f3b8c6f1b5a7a6g2g3a6b5 b1c3d7d6e1g1c8d7c3b5d7h3f1e1f8e7 14 -746 e2e4e7e5g1f3b8c6f1b5a7a6g2g3a6b5b1c3 b5b4c3d5d7d6d2d4c8g4f3g5 14 767 e2e4e7e5g1f3b8c6f1b5a7a6g2g3a6b5b1c3b5b4 c3d5f8e7e1g1d7d6f1e1c8g4c2c3b4c3d2c3 14 -754 e2e4e7e5g1f3b8c6f1b5a7a6g2g4a6b5 h2h3h7h5g4g5c6d4f3e5d8g5c2c3g5e5 14 -810 e2e4e7e5g1f3b8c6f1b5a7a6g2g4a6b5b1c3 d7d6g4g5b5b4c3d5c6d4f3d4e5d4f2f4c7c6d5b4d8a5c2c3 13 781 e2e4e7e5g1f3b8c6f1b5a7a6g2g4a6b5b1c3d7d6 d2d4c8g4d4d5c6d4f3d4e5d4d1d4c7c6d5c6b7c6 13 -818 e2e4e7e5g1f3b8c6f1b5a7a6h1f1a6b5 b1c3b5b4c3d5d7d6d2d4c8e6f1h1c6d4f3d4e5d4d1d4 14 -811 e2e4e7e5g1f3b8c6f1b5a7a6h1f1a6b5b1c3 b5b4c3d5f8e7d2d4d7d6f1h1g8f6d5f6e7f6 14 785 e2e4e7e5g1f3b8c6f1b5a7a6h1f1a6b5b1c3b5b4 c3d5d7d6d2d4f8e7f1h1g8f6c1e3 14 -775 e2e4e7e5g1f3b8c6f1b5a7a6h1g1a6b5 g1h1b5b4d2d4e5d4c1g5f8e7e4e5d7d5f3d4 13 -835 e2e4e7e5g1f3b8c6f1b5a7a6h1g1a6b5b1c3 b5b4c3d5d7d6d2d4c8e6g1h1c6d4f3d4e5d4d1d4 14 795 e2e4e7e5g1f3b8c6f1b5a7a6h1g1a6b5b1c3b5b4 c3d5d7d6g1h1c8e6d2d4c6d4f3d4e5d4d1d4c7c5 14 -806 e2e4e7e5g1f3b8c6f1b5a7a6h2h3a6b5 b1c3b5b4c3d5f8e7d2d4d7d6e1g1g8f6f1e1e8g8c2c3f6d5 14 -688 e2e4e7e5g1f3b8c6f1b5a7a6h2h3a6b5b1c3 b5b4c3d5g8e7d2d4d7d6c2c3c8e6e1g1e7d5 13 659
+e2e4e7e5g1f3b8c6f1b5a7a6h2h3a6b5b1c3b5b4 c3d5d7d6d2d4f8e7c2c3g8f6e1g1f6d5e4d5c6b8f1e1e8g8 14 -660 e2e4e7e5g1f3b8c6f1b5a7a6h2h4a6b5 b1c3b5b4c3d5d7d6d2d4f8e7c1e3g8f6e1g1e8g8f1e1e5d4 13 -744 e2e4e7e5g1f3b8c6f1b5a7a6h2h4a6b5b1c3 b5b4c3d5d7d6d2d4c8g4c2c3b4c3b2c3f8e7 14 744 e2e4e7e5g1f3b8c6f1b5a7a6h2h4a6b5b1c3d7d6 d2d4c8g4c3b5f8e7 13 -750 e2e4e7e5g1f3b8c6f1b5g8f6e1g1f6e4f1e1 e4d6f3e5f8e7b5f1c6e5e1e5e8g8d2d4e7f6e5e1 12 -25 e2e4e7e5g1f3b8c6f1b5g8f6e1g1f6e4f1e1e4d6 f3e5f8e7b5f1c6e5e1e5e8g8d2d4e7f6e5e1f8e8d4d5e8e1 11 22 e2e4e7e5g1f3b8c6f1c4f8c5a2a3g8f6 d2d3d7d6e1g1h7h6b1c3c6d4f3d4c5d4h2h3a7a6c3d5 12 5 e2e4e7e5g1f3b8c6f1c4f8c5a2a3g8f6b1c3 d7d6d2d3c6d4h2h3e8g8f3d4c5d4d1f3c7c6e1g1 13 -2 e2e4e7e5g1f3b8c6f1c4f8c5a2a3g8f6b1c3d7d6 d2d3a7a5c1g5h7h6g5f6d8f6c3d5f6d8c2c3c8g4 11 10 e2e4e7e5g1f3b8c6f1c4f8c5a2a4g8f6 d2d3h7h6b1c3d7d6h2h3 13 7 e2e4e7e5g1f3b8c6f1c4f8c5a2a4g8f6d2d3 a7a5b1c3d7d6e1g1e8g8c1g5h7h6g5h4c8g4 10 -16 e2e4e7e5g1f3b8c6f1c4f8c5b1a3g8f6 d2d3e8g8e1g1h7h6c4b3f8e8f1e1d7d5e4d5f6d5 10 -36 e2e4e7e5g1f3b8c6f1c4f8c5b1a3g8f6d2d3 d7d5e4d5f6d5h2h3c8e6e1g1e8g8a3b5f7f6b5c3 11 38 e2e4e7e5g1f3b8c6f1c4f8c5b1c3g8f6 d2d3a7a6c1g5h7h6g5f6d8f6c3d5f6d8 11 21
+e2e4e7e5g1f3b8c6f1c4f8c5b1c3g8f6d2d3 a7a6c3d5f6d5e4d5c6d4f3e5d7d6 10 -22 e2e4e7e5g1f3b8c6f1c4f8c5b2b3g8f6 d2d3a7a6e1g1e8g8a2a4d7d5e4d5f6d5f1e1 12 -46 e2e4e7e5g1f3b8c6f1c4f8c5b2b4c5b4 c2c3b4d6d2d4g8f6e1g1e8g8f1e1 11 0 e2e4e7e5g1f3b8c6f1c4f8c5b2b4c5b4c2c3 b4a5d2d4e5d4e1g1d4c3d1b3d8f6e4e5f6g6c1a3c3c2b1c3 9 8 e2e4e7e5g1f3b8c6f1c4f8c5c2c3g8f6d2d3a7a5 e1g1d7d6f1e1e8g8h2h3h7h6a2a4c8e6c4b5c6e7 12 18 e2e4e7e5g1f3b8c6f1c4f8c5c2c3g8f6d2d3a7a6 d3d4e5d4e1g1f6e4c3d4 9 27 e2e4e7e5g1f3b8c6f1c4f8c5c2c3g8f6d2d3d7d6b2b4 c5b6b1d2e8g8a2a4a7a5b4b5c6e7c4a2e7g6 9 3 e2e4e7e5g1f3b8c6f1c4f8c5c2c3g8f6d2d3d7d6e1g1a7a6 d3d4c5a7d4e5d6e5d1d8c6d8f3e5f6e4b1d2e4d6 10 2 e2e4e7e5g1f3b8c6f1c4f8c5c2c3g8f6d2d4e5d4c3d4 c5b4b1d2f6e4d4d5c6e7e1g1e4d2f3d2 11 -1 e2e4e7e5g1f3b8c6f1c4f8c5c2c3g8f6d2d4e5d4e4e5 d7d5c4b5f6e4c3d4c5b6b1c3e8g8e1g1c6e7 10 5 e2e4e7e5g1f3b8c6f1c4f8c5c2c3g8f6d2d4e5d4e4e5d7d5 c4e2f6e4c3d4c5b6e1g1c8e6b1c3e8g8 10 -2 e2e4e7e5g1f3b8c6f1c4f8c5c4a6b7a6 c2c3c5b6e1g1d7d6a2a4a6a5d2d4g8f6b2b4c8g4h2h3g4h5 14 -687 e2e4e7e5g1f3b8c6f1c4f8c5c4a6b7a6c2c3 c5b6d2d4d7d6e1g1g8e7b1a3e7g6f3g5h7h6g5f7e8f7d1h5 15 703 e2e4e7e5g1f3b8c6f1c4f8c5c4a6b7a6c2c3d7d6 b2b4c5b6a2a4a6a5d2d4a5b4a4a5c6a5c3b4a5c6 14 -629
+e2e4e7e5g1f3b8c6f1c4f8c5c4b3g8f6 d2d3d7d5e4d5f6d5b1d2c8g4e1g1e8g8h2h3 10 4 e2e4e7e5g1f3b8c6f1c4f8c5c4b3g8f6d2d3 a7a5b1c3d7d6a2a4c8g4c3b5g4h5 12 1 e2e4e7e5g1f3b8c6f1c4f8c5c4b5a7a6 b5c6d7c6b1c3f7f6h2h3g8e7e1g1c8e6 8 -12 e2e4e7e5g1f3b8c6f1c4f8c5c4b5a7a6b5a4 g8e7f3e5c6e5d2d4b7b5a4b3c5d4d1d4d7d6e1g1 10 16 e2e4e7e5g1f3b8c6f1c4f8c5c4d3f7f5 e1g1g8f6e4f5e8g8d3b5e5e4d2d4c5b6b5c6d7c6 10 -92 e2e4e7e5g1f3b8c6f1c4f8c5c4d3f7f5e1g1 g8f6b1c3d7d6e4f5e8g8d3b5c6d4f3d4c5d4b5d3 10 80 e2e4e7e5g1f3b8c6f1c4f8c5c4d5g8e7e1g1 e8g8d2d3e7d5e4d5c6e7c2c4d7d6d3d4e5d4f3d4h7h6b1c3 12 14 e2e4e7e5g1f3b8c6f1c4f8c5c4e2g8f6 b1c3d7d5e4d5f6d5e1g1e8g8d2d3d5c3b2c3h7h6c1e3 11 -39 e2e4e7e5g1f3b8c6f1c4f8c5c4e2g8f6b1c3 d7d5e4d5f6d5e1g1e8g8d2d3c8f5c3d5d8d5c1e3c5e3f2e3 12 31 e2e4e7e5g1f3b8c6f1c4f8c5c4e6d7e6 a2a3c5d6e1g1g8f6b2b4h7h6c1b2e8g8b4b5 13 -741 e2e4e7e5g1f3b8c6f1c4f8c5c4e6d7e6e1g1 g8f6c2c3f6e4b2b4c5e7b4b5c6b8 13 718 e2e4e7e5g1f3b8c6f1c4f8c5c4e6d7e6e1g1a7a5 f1e1b7b6c2c3d8d3b1a3c8a6d1b3b6b5a3b5a6b5 13 -771 e2e4e7e5g1f3b8c6f1c4f8c5c4f1g8f6 b1c3d7d5e4d5f6d5 9 -75 e2e4e7e5g1f3b8c6f1c4f8c5c4f1g8f6b1c3 f6g4d2d4e5d4c3a4c5b4c1d2b4d2d1d2d7d5f1b5d5e4b5c6 11 115
+e2e4e7e5g1f3b8c6f1c4f8c5c4f7e8f7 f3e5c6e5d2d4c5d4d1d4d7d6b1c3g8f6e1g1e5c6d4d3h8f8 13 -348 e2e4e7e5g1f3b8c6f1c4f8c5c4f7e8f7f3e5 c6e5d2d4c5d4d1d4d7d6b1c3g8f6c1g5h7h6g5h4 14 326 e2e4e7e5g1f3b8c6f1c4f8c5c4f7e8f7f3e5c6e5 d1h5f7f8h5e5d8e7e5f4g8f6 14 -359 e2e4e7e5g1f3b8c6f1c4f8c5d1e2g8f6 e1g1e8g8d2d3f8e8c1e3c5e3f2e3c6a5b1c3a5c4d3c4 9 -2 e2e4e7e5g1f3b8c6f1c4f8c5d1e2g8f6d2d3 e8g8c2c3d7d5e4d5f6d5b2b4c5b6a2a4a7a5b4b5c6e7 10 4 e2e4e7e5g1f3b8c6f1c4f8c5d1e2g8f6d2d3e8g8 e1g1f8e8a2a4h7h6c1e3c5e3f2e3d7d5c4a2c8e6 12 -8 e2e4e7e5g1f3b8c6f1c4f8c5d2d4c6d4 f3e5d8e7e5f7 10 102 e2e4e7e5g1f3b8c6f1c4f8c5d2d4c6d4c1e3 d8f6e3d4c5d4f3d4e5d4e1g1g8e7b1d2e8g8d2b3e7c6c4b5 13 36 e2e4e7e5g1f3b8c6f1c4f8c5e1e2g8f6 d2d3e8g8e2e1f6g4h1f1c6a5b1c3a5c4d3c4 12 -103 e2e4e7e5g1f3b8c6f1c4f8c5e1f1g8f6d2d3d7d6 h2h3e8g8b1c3c6a5c4b3h7h6f1e1c7c6c3a4c5b4c2c3 11 -47 e2e4e7e5g1f3b8c6f1c4f8c5e1g1g8f6 d2d3a7a6c2c3c5a7a2a4d7d6f1e1 13 17 e2e4e7e5g1f3b8c6f1c4f8c5e1g1g8f6d2d3 a7a6b1c3d7d6c3d5f6d5c4d5e8g8c2c3c5a7c1g5 11 -17 e2e4e7e5g1f3b8c6f1c4f8c5f3d4c6d4 e1g1d4e6d1e2d8e7c2c3c5b6 13 -730 e2e4e7e5g1f3b8c6f1c4f8c5f3d4c6d4c2c3 d4e6e1g1a7a6g1h1c7c6f2f4d7d5d2d4d5c4 14 661
+e2e4e7e5g1f3b8c6f1c4f8c5f3d4c6d4c2c3d4e6 e1g1c7c6a2a4c5e7d2d4 13 -706 e2e4e7e5g1f3b8c6f1c4f8c5f3e5c6e5 c4d5c5b6e1g1c7c6d5b3e5g6d2d4d7d6a2a4 12 -458 e2e4e7e5g1f3b8c6f1c4f8c5f3e5c6e5c4e2 e5g6d2d4c5b6e1g1c7c6c2c4d7d6b1c3f7f5a2a4b6a5e4f5 13 395 e2e4e7e5g1f3b8c6f1c4f8c5f3g1d8h4 d1e2c6d4g1f3d4e2f3h4e2c1b1c3 11 -126 e2e4e7e5g1f3b8c6f1c4f8c5f3g1d8h4d1e2 g8f6g1f3h4e4c4f7e8e7e2e4f6e4f7d5e4f2h1f1f2g4 11 145 e2e4e7e5g1f3b8c6f1c4f8c5f3g1d8h4d1e2c6d4 g1f3d4e2f3h4e2c1b1c3c1a2c4a2g8f6 11 -151 e2e4e7e5g1f3b8c6f1c4f8c5f3g5d8g5 e1g1g5g6b1c3g8e7a2a4a7a5c3d5 15 -661 e2e4e7e5g1f3b8c6f1c4f8c5f3g5d8g5e1g1 g5d8g1h1g8f6f2f4d7d6f4f5d6d5e4d5 13 639 e2e4e7e5g1f3b8c6f1c4f8c5f3g5d8g5e1g1g5h4 c2c3g8f6c4e2f6e4g2g3e4f2g3h4f2d1d2d4e5d4 14 -630 e2e4e7e5g1f3b8c6f1c4f8c5f3h4d8h4 e1g1g8f6c2c3f6g4h2h3g4f2c4f7e8e7 14 -720 e2e4e7e5g1f3b8c6f1c4f8c5f3h4d8h4e1g1 h4e4d2d4e4d4c4f7e8f7d1h5g7g6h5f3g8f6c1g5c5e7g5f6 14 728 e2e4e7e5g1f3b8c6f1c4f8c5f3h4d8h4e1g1h4e4 d2d3e4g6b1c3c5b6d3d4c6d4c4d3g6f6 13 -722 e2e4e7e5g1f3b8c6f1c4f8c5g2g3g8f6 d2d3e8g8e1g1h7h6c2c3d7d6f1e1a7a6d3d4c5a7c1e3 11 -79 e2e4e7e5g1f3b8c6f1c4f8c5g2g3g8f6b1c3 e8g8d2d3d7d6c1g5h7h6g5f6d8f6c3d5f6d8c2c3c6a5b2b4 12 72
+e2e4e7e5g1f3b8c6f1c4f8c5g2g3g8f6b1c3c6d4 f3e5e8g8e1g1d7d6e5f3c8g4 8 -28 e2e4e7e5g1f3b8c6f1c4f8c5g2g4g8f6 d2d3d7d5e4d5f6d5h1g1c8e6f3g5e8g8g5e4c5e7c1e3 14 -166 e2e4e7e5g1f3b8c6f1c4f8c5g2g4g8f6d2d3 f6g4c4f7e8f7f3g5f7g8d1g4c6d4h1g1d4c2e1d1d8f6b1c3 13 193 e2e4e7e5g1f3b8c6f1c4f8c5g2g4g8f6d2d3f6g4 c4f7e8f7f3g5f7g8d1g4c6d4g4d1d8f6h1g1h7h6c2c3h6g5 12 -213 e2e4e7e5g1f3b8c6f1c4f8c5h1f1g8f6 d2d3d7d5e4d5f6d5f3g5e8g8b1c3 9 -48 e2e4e7e5g1f3b8c6f1c4f8c5h1f1g8f6d2d3 d7d5e4d5f6d5f1h1e8g8b1c3d5c3b2c3c6a5c4b3a5b3a2b3 13 72 e2e4e7e5g1f3b8c6f1c4f8c5h1f1g8f6d2d3c6a5 f3e5a5c4d3c4f6e4d1d5e8g8d5e4f8e8 10 -72 e2e4e7e5g1f3b8c6f1c4f8c5h1g1g8f6 d2d3c6a5b1c3c7c6c4f7e8f7a2a3f7e8 9 -81 e2e4e7e5g1f3b8c6f1c4f8c5h1g1g8f6d2d3 e8g8h2h3c6a5c4b3d7d5b3d5f6d5e4d5d8d5b1c3 12 91 e2e4e7e5g1f3b8c6f1c4f8c5h2h3g8f6 d2d3a7a6b1c3d7d6e1g1e8g8 11 18 e2e4e7e5g1f3b8c6f1c4f8c5h2h3g8f6d2d3 d7d6a2a3a7a5b1c3h7h6 12 -17 e2e4e7e5g1f3b8c6f1c4f8c5h2h3g8f6d2d3d7d6 c2c3h7h6b1d2a7a5a2a4 10 16 e2e4e7e5g1f3b8c6f1c4f8c5h2h4g8f6d2d3 d7d6c2c3h7h6a2a4a7a5d3d4e5d4c3d4c5b6 9 74 e2e4e7e5g1f3b8c6f1c4f8c5h2h4g8f6d2d3d7d6 d1e2e8g8c1e3c6d4f3d4e5d4e3g5c7c6c4b3h7h6 10 -67
+e2e4e7e5g1f3b8c6f1c4g8f6d2d3f8c5b1c3 a7a6c1g5h7h6g5f6d8f6c3d5f6d8c2c3c5a7d3d4d7d6 11 -19 e2e4e7e5g1f3b8c6f1c4g8f6d2d3f8c5b1c3h7h6 c1e3c5b4e3d2d7d6e1g1c8g4h2h3 10 16 e2e4e7e5g1f3b8c6f1c4g8f6d2d3f8c5e1g1d7d6c2c3 a7a5d3d4c5a7d4e5c6e5f3e5d6e5d1d8e8d8c4f7 10 -2 e2e4e7e5g1f3b8c6f1c4g8f6d2d3f8c5e1g1d7d6c2c3a7a6b1d2 c5a7b2b4h7h6a2a4e8g8h2h3c8e6f1e1c6e7c4e6f7e6 14 -17 e2e4e7e5g1f3b8c6f1c4g8f6f3g5d7d5e4d5c6a5 c4b5c7c6d5c6b7c6b5e2h7h6g5f3e5e4f3e5f8d6d2d4e8g8 12 13 e2e4e7e5g1f3b8c6f1c4g8f6f3g5d7d5e4d5c6a5c4b5 c7c6d5c6b7c6b5d3f6d5g5f3f8d6 10 6 e2e4e7e5g1f3b8c6f1d3g8f6 b1c3a7a6e1g1d7d6d3c4c8g4h2h3g4h5 10 10 e2e4e7e5g1f3b8c6f1d3g8f6e1g1 f8c5f1e1e8g8d3c4c6d4f3d4 10 13 e2e4e7e5g1f3b8c6f1e2g8f6 b1c3d7d5e4d5f6d5e2b5d5c3b2c3f8d6e1g1e8g8 10 -1 e2e4e7e5g1f3b8c6f1e2g8f6b1c3 d7d5e4d5f6d5e1g1d5c3b2c3f8d6d2d4e8g8f1e1e5e4f3d2 11 6 e2e4e7e5g1f3b8c6f3d4e5d4 f1c4d7d6c2c3f8e7e1g1g8f6f1e1f6g4 13 -709 e2e4e7e5g1f3b8c6f3d4e5d4f1c4 g7g6e1g1d7d6c4b3 13 697 e2e4e7e5g1f3b8c6f3d4e5d4f1c4g8f6 e1g1f8e7c4b3e8g8e4e5f6e8e5e6e8d6e6f7g8h8 13 -733 e2e4e7e5g1f3b8c6f3e5c6e5 b1c3c7c6d2d4e5g6f1d3d7d5e4d5g8f6 11 -371
+e2e4e7e5g1f3b8c6f3e5c6e5b1c3 e5g6g2g3g8f6f1g2f8b4f2f4b4c3b2c3 13 372 e2e4e7e5g1f3b8c6f3e5c6e5b1c3e5g6 h2h4g6h4b2b3h4g6c1b2g8f6 13 -362 e2e4e7e5g1f3b8c6f3g1g8f6 d2d3d7d5b1d2c8e6g1f3d8d7f1e2d5e4d3e4e8c8e1g1 11 -96 e2e4e7e5g1f3b8c6f3g1g8f6b1c3 d7d5e4d5f6d5f1b5d5c3d2c3d8d1e1d1c8e6c1e3 10 89 e2e4e7e5g1f3b8c6f3g5d8g5 b1c3g5d8g2g3f8e7f1g2h7h5 14 -734 e2e4e7e5g1f3b8c6f3g5d8g5b1c3 g5g6c3b5e8d8d2d4g6e4f1e2e4g2e2f3g2h3 14 726 e2e4e7e5g1f3b8c6f3g5d8g5b1c3g5d8 f1b5c6d4b5c4d7d6e1g1 13 -753 e2e4e7e5g1f3b8c6f3h4d8h4 b1c3c6d4g2g3h4d8f2f4e5f4f1c4d7d5e4d5g8f6e1g1 14 -752 e2e4e7e5g1f3b8c6f3h4d8h4b1c3 f8c5g2g3h4d8f2f4e5f4c3d5f4g3h2g3 14 733 e2e4e7e5g1f3b8c6f3h4d8h4b1c3c6d4 d2d3c7c6g2g3h4d8f1g2h7h5h2h3 13 -748 e2e4e7e5g1f3b8c6g2g3g8f6 d2d3d7d5e4d5f6d5f1g2c8f5e1g1f7f6d3d4 11 0 e2e4e7e5g1f3b8c6g2g3g8f6d2d3 d7d5e4d5d8d5b1c3f8b4f1g2c8g4h2h3e5e4h3g4e4f3d1f3 12 3 e2e4e7e5g1f3b8c6g2g4g8f6 b1c3f8c5g4g5f6g4d2d4e5d4c3d5e8g8h1g1 10 -94 e2e4e7e5g1f3b8c6g2g4g8f6b1c3 d7d5g4g5d5e4g5f6e4f3f6g7f8g7h1g1 11 209
+e2e4e7e5g1f3b8c6h1g1f8c5 f1c4g8e7b1c3e8g8d2d3 8 -43 e2e4e7e5g1f3b8c6h1g1f8c5b1c3 g8f6f1c4e8g8g1h1c6d4d2d3c7c6f3d4e5d4c3e2d7d5e4d5 12 110 e2e4e7e5g1f3b8c6h2h3g8f6 b1c3d7d5e4d5f6d5f1b5 11 12 e2e4e7e5g1f3b8c6h2h3g8f6b1c3 f8b4f1d3d7d5e4d5f6d5e1g1e8g8c3d5d8d5 11 8 e2e4e7e5g1f3b8c6h2h4g8f6 b1c3d7d5e4d5f6d5f1b5c8g4e1g1d5c3d2c3d8d1f1d1f8d6 13 -38 e2e4e7e5g1f3b8c6h2h4g8f6b1c3 d7d5e4d5f6d5f1b5d5c3b2c3f8d6d2d4e5d4d1e2d8e7e2e7 11 18 e2e4e7e5g1f3g8f6f3e5d7d6e5f3f6e4d2d4d6d5f1d3 f8d6e1g1e8g8c2c4c7c6f1e1b8d7d3e4d5e4e1e4 8 -48 e2e4e7e5g1f3g8f6f3e5d7d6e5f3f6e4d2d4d6d5f1d3b8c6 e1g1f8e7c2c4e4f6b1c3e8g8c4d5f6d5 10 43 e2e4e7e5g1f3g8f6f3e5d7d6e5f3f6e4d2d4d6d5f1d3b8c6e1g1 f8e7f1e1e8g8d3e4d5e4e1e4c8f5e4e2e7f6 9 -40 e2e4e7e5g1f3g8f6f3e5d7d6e5f3f6e4d2d4f8e7 f1d3d6d5e1g1e8g8 11 49 e2e4e7e5g1f3g8f6f3e5d7d6e5f3f6e4d2d4f8e7f1d3 d6d5e1g1b8c6c2c4c8g4b1c3e4c3b2c3d5c4d3c4e8g8h2h3 13 -39 e2e4e7e5g1h3d7d5 d2d3g8f6b1d2b8c6h3g5f8c5c2c3 12 -92 e2e4e7e5g1h3d7d5d2d3 g8f6b1d2b8c6c2c3f8c5h3g5e8g8f1e2 12 96 e2e4e7e5g2g3d7d5 d2d3d5e4d3e4d8d1e1d1g8f6b1d2 8 -56
+e2e4e7e5g2g3d7d5e4d5 d8d5d1f3d5d6f1g2b8c6g1e2g8f6f3b3a7a5d2d3 10 81 e2e4e7e5g2g4d7d5 e4d5d8d5d1f3d5d7h2h3b8c6b1c3c6d4f3e4f7f5 11 -156 e2e4e7e5g2g4d7d5d2d3 d5e4b1c3e4d3f1d3b8c6d1e2 11 191 e2e4e7e5g2g4d7d5d2d3d5e4 h2h3e4d3f1d3h7h5g4g5g8e7g1f3b8c6d1e2c8f5d3f5e7f5 11 -170 e2e4e7e5h2h3g8f6b1c3 b8c6g1f3f8b4f1b5c6d4b5d3d7d5f3d4e5d4c3d5f6d5 9 27 e2e4e7e5h2h4g8f6 g1f3b8c6b1c3f8b4c3d5f6e4c2c3b4e7d2d4e5d4c1f4 11 -35 e2e4e7e5h2h4g8f6b1c3 f8c5g1f3d7d6c3a4f6e4a4c5e4c5d2d4e5d4d1d4 9 28 e2e4e7e5h2h4g8f6b1c3f8c5 g1f3d7d6d2d4e5d4f3d4e8g8d4b3c5b4f2f3d6d5e1f2b4c3 9 -62 e2e4e7e6a2a3d7d5 e4d5e6d5d2d4g8f6f1d3c7c5g1f3b8c6d4c5f8c5e1g1e8g8 12 -4 e2e4e7e6a2a3d7d5e4d5 e6d5g1f3g8f6d2d4c8e6f1d3f8d6e1g1e8g8f1e1 11 0 e2e4e7e6a2a4d7d5 e4e5c7c5c2c3b8c6d2d4g8e7g1f3c5d4c3d4d8b6b1c3 10 -11 e2e4e7e6a2a4d7d5e4d5 e6d5g1f3g8f6d2d4f8d6f1d3e8g8e1g1c8g4h2h3 11 10 e2e4e7e6a2a4d7d5e4d5e6d5 d2d4g8f6g1f3f8d6f1d3e8g8e1g1c8g4c1g5b8c6 11 -6 e2e4e7e6b1a3d7d5 e4d5e6d5c2c3f8a3d1a4b8c6a4a3d5d4d2d3g8e7f1e2 11 -30
+e2e4e7e6b1a3d7d5e4d5f8a3 b2a3e6d5d2d4b8c6f1b5g8e7g1e2e8g8 10 -28 e2e4e7e6b1c3d7d5 d2d4g8f6c1g5d5e4c3e4f8e7e4f6e7f6g5f6d8f6g1f3b8d7 10 27 e2e4e7e6b1c3d7d5d2d4 g8f6e4e5f6d7f2f4c7c5c3e2b8c6c2c3c5d4e2d4 12 -26 e2e4e7e6b2b3d7d5 c1b2b8c6f1b5g8e7b1c3a7a6b5c6e7c6 11 -8 e2e4e7e6b2b3d7d5c1b2 b8c6e4d5e6d5f1b5c8d7d1e2d8e7g1f3e7e2b5e2g8f6b1c3 11 7 e2e4e7e6b2b4f8b4 c2c3b4e7d2d4d7d5e4e5a7a6f1d3c7c5b1d2b8c6d2f3 11 -97 e2e4e7e6b2b4f8b4c2c3b4e7 d2d4d7d5e4e5c7c5f1d3c8d7g1e2b8c6e1g1c5c4 11 -89 e2e4e7e6c2c3d7d5 e4e5d5d4g1f3b8c6d2d3d8d5c3d4c6d4d1a4d5c6a4c6d4c6 10 -5 e2e4e7e6c2c3d7d5e4e5 d5d4g1f3b8c6f1d3g8e7e1g1e7g6d3g6f7g6d2d3 10 -23 e2e4e7e6c2c4d7d5 e4d5e6d5c4d5g8f6f1b5c8d7b5c4b7b5 11 6 e2e4e7e6c2c4d7d5e4d5 e6d5c4d5g8f6f1c4f6d5g1f3d5b6c4e2f8d6e1g1c7c5 14 -4 e2e4e7e6d1e2c7c5 g1f3b8c6c2c3g8f6g2g3d7d5e4d5d8d5 10 14 e2e4e7e6d1e2c7c5g1f3 b8c6g2g3f8e7f1g2d7d5 9 16 e2e4e7e6d1f3c7c5 b2b3b8c6c1b2g8f6e4e5f6d5f3g3c6d4b2d4c5d4 10 -35
+e2e4e7e6d1f3c7c5f3e2 g8e7g1f3b8c6g2g3g7g6f1g2f8g7e1g1e8g8f1e1e6e5 12 36 e2e4e7e6d1g4d7d5 e4d5e6d5g4d1d5d4g1f3g8f6d2d3f8e7f1e2c7c5c1g5d8a5 13 -54 e2e4e7e6d1g4d7d5e4d5 e6d5g4d1g8f6g1f3f8d6f1e2e8g8e1g1f8e8 13 69 e2e4e7e6d1h5d7d5 e4d5e6d5d2d4g8f6h5d1f8d6 10 -56 e2e4e7e6d1h5d7d5d2d3 c7c5h5e2b8c6g1f3g8f6g2g3 10 58 e2e4e7e6d1h5d7d5d2d3b8c6 h5e2e6e5g1f3g8f6e4d5d8d5c1d2c8e6b1c3d5d6g2g3c6d4 10 -67 e2e4e7e6d2d3d7d5 e4e5f7f6g1f3c7c5g2g3 10 6 e2e4e7e6d2d3d7d5b1d2 f8e7g1f3c7c5g2g3b7b6f1g2g8f6 12 0 e2e4e7e6d2d4d7d5b1c3f8b4e4e5c7c5a2a3b4c3b2c3g8e7 d1g4d8a5c1d2e8f8h2h4h7h6 12 84 e2e4e7e6d2d4d7d5b1c3f8b4e4e5c7c5a2a3b4c3b2c3g8e7h2h4 b8c6g1f3d8a5c1d2h7h6 10 -51 e2e4e7e6d2d4d7d5b1c3g8f6 e4e5f6d7c3e2c7c5c2c3c5d4 10 37 e2e4e7e6d2d4d7d5b1c3g8f6e4e5 f6d7f2f4c7c5g1f3b8c6c1e3d8b6f1b5 11 -33 e2e4e7e6d2d4d7d5e4d5e6d5f1d3c7c5 g1f3c5c4d3e2g8f6b2b3c4b3a2b3f8d6c1a3 10 3 e2e4e7e6d2d4d7d5e4d5e6d5f1d3c7c5g1f3 c5c4d3e2g8f6b2b3c4b3a2b3f8e7e1g1e8g8b1d2 12 -11
+e2e4e7e6d2d4d7d5e4d5e6d5f1d3c7c5g1f3c5c4 d3e2f8b4c2c3 11 46 e2e4e7e6d2d4d7d5e4d5e6d5g1f3 g8f6c2c3f8d6f1d3e8g8e1g1c7c5d4c5d6c5 10 -4 e2e4e7e6d2d4d7d5e4d5e6d5g1f3g8f6 b1c3f8d6c1g5c8e6c3b5d6b4c2c3 9 16 e2e4e7e6d2d4d7d5e4d5e6d5g1f3g8f6f1d3 f8d6e1g1e8g8c1g5c8g4b1d2h7h6g5h4f8e8 11 -17 e2e4e7e6d2d4d7d5e4e5c7c5c2c3b8c6g1f3c8d7 f1e2g8e7d4c5e7g6b2b4c6e5f3e5g6e5e1g1f8e7 8 22 e2e4e7e6e1e2d7d5 e4d5e6d5e2e1g8f6d2d4f8d6b1c3e8g8f1e2c7c5 11 -86 e2e4e7e6e1e2d7d5d2d3 f8c5e4d5e6d5e2e1c5b6g1f3g8f6 9 79 e2e4e7e6e1e2d7d5d2d3b8c6 e2e1d5e4d3e4d8d1e1d1c8d7b1c3e8c8f1d3f8c5 13 -65 e2e4e7e6e4e5c7c5 c2c3d7d6g1f3b8c6d2d4c5d4e5d6f8d6f3d4g8f6d4c6b7c6 10 -22 e2e4e7e6e4e5c7c5g1f3 g8e7c2c3b8c6b1a3e7g6a3c4b7b5c4d6f8d6e5d6 9 21 e2e4e7e6f1a6b8a6 g1e2b7b6c2c4c8b7b1c3g8f6e4e5f6g4 14 -766 e2e4e7e6f1a6b8a6g1f3 b7b6a2a3c7c5e1g1c8b7f1e1g8f6e4e5f6d5d2d3 14 764 e2e4e7e6f1a6b8a6g1f3d7d5 e4d5e6d5e1g1f8d6f1e1g8e7e1e3e8g8e3e1 13 -790 e2e4e7e6f1b5a7a6 b5e2d7d6g1f3g8f6d2d3c7c5c2c3 10 13
+e2e4e7e6f1b5a7a6b5e2 d7d5e4d5e6d5g1f3g8f6d2d4c8f5e1g1f8e7f1e1b8c6 13 6 e2e4e7e6f1c4d7d5 e4d5e6d5c4b3g8f6d2d4f8d6g1f3e8g8e1g1h7h6f1e1c8g4 14 -28 e2e4e7e6f1c4d7d5e4d5 e6d5c4e2f8d6g1f3g8f6e1g1h7h6d2d4e8g8h2h3c8f5 14 31 e2e4e7e6f1c4d7d5e4d5e6d5 c4e2g8f6g1f3f8d6d2d4b8c6e1g1e8g8c1g5 11 -26 e2e4e7e6f1d3d7d5 b1c3d5e4d3e4g8f6d2d4f6e4 9 -4 e2e4e7e6f1d3d7d5e4d5 e6d5g1f3f8d6e1g1g8e7d3e2h7h6f1e1 12 14 e2e4e7e6f1e2d7d5 e4d5e6d5d2d4g8f6g1f3f8d6c1g5h7h6g5h4e8g8 14 7 e2e4e7e6f1e2d7d5e4d5 e6d5g1f3g8f6e1g1f8d6c2c4e8g8 11 -3 e2e4e7e6f2f3c7c5b1c3 b8c6f3f4d7d5d2d3g8e7g1f3d5d4 10 59 e2e4e7e6f2f4d7d5b1c3 d5e4c3e4b7b6f1b5c8d7b5d7d8d7g1f3 8 18 e2e4e7e6g1e2d7d5 e4d5e6d5g2g3g8f6f1g2f8d6e1g1c7c6d2d3 12 -17 e2e4e7e6g1e2d7d5e4d5 e6d5d2d4g8f6b1c3f8d6c1g5c7c6e2g3 11 22 e2e4e7e6g1f3d7d5 e4e5c7c5c2c3d5d4c3d4c5d4f1d3b8c6e1g1g8e7d3e4 11 27 e2e4e7e6g1f3d7d5e4d5 e6d5d2d4g8f6f1d3c7c5d3b5b8c6e1g1f8e7d4c5 14 -18
+e2e4e7e6g1h3d7d5 e4d5e6d5d2d4c8h3g2h3d8d7c2c3b8c6 12 -39 e2e4e7e6g1h3d7d5e4d5 e6d5d2d4c8h3g2h3b8c6f1g2f8d6e1g1g8e7b1c3 12 33 e2e4e7e6g2g3d7d5 e4e5c7c5c2c3b8c6d2d4g8e7g1f3e7f5f1g2f8e7e1g1e8g8 10 -8 e2e4e7e6g2g3d7d5e4e5 c7c5g1f3b8c6f1g2d8c7d1e2f7f6e5f6g8f6e1g1f8e7d2d3 13 -14 e2e4e7e6g2g3d7d5e4e5c7c5 c2c3d5d4d2d3d4c3b2c3c8d7g1f3 11 15 e2e4e7e6g2g4d7d5 d2d3b8c6f1g2d5e4d3e4d8d1e1d1c8d7h2h3e8c8 10 -70 e2e4e7e6g2g4d7d5d2d3 b8c6b1c3d5d4c3e2e6e5h2h3 11 83 e2e4e7e6h2h3c7c5 g1f3a7a6c2c4 10 9 e2e4e7e6h2h3c7c5g1f3 b8c6b1c3c6d4f1d3g8e7f3d4c5d4c3e2e7c6e1g1d7d5e4d5 10 -16 e2e4e7e6h2h3c7c5g1f3b8c6 b1c3f8e7f1c4a7a6d2d4c5d4f3d4g8f6d4c6b7c6 10 19 e2e4e7e6h2h4d7d5 e4e5c7c5g1f3b8c6c2c3 12 16 e2e4e7e6h2h4d7d5e4e5 c7c5g1f3b8c6c2c3d5d4d2d3d8c7c1f4 12 8 e2e4g8f6e4e5f6d5c2c4 d5b6d2d4d7d6e5d6e7d6f1d3b8c6g1e2c6b4e1g1b4d3d1d3 12 -72 e2e4g8f6e4e5f6d5c2c4d5b6 g1f3d7d6d2d4g7g6a2a4a7a5b1c3f8g7 10 65
+e2e4g8f6e4e5f6d5d2d4d7d6 c2c4d5b6g1f3d6e5f3e5g7g6 13 63 e2e4g8f6e4e5f6d5d2d4d7d6c2c4 d5b6e5d6e7d6b1c3b8c6g1f3c8g4c1e3f8e7h2h3g4h5g2g4 11 -55 e2e4g8f6e4e5f6d5g1f3 d7d6c2c4d5b6e5d6e7d6d2d4f8e7a2a4c8f5f1d3 13 -59 e2e4g8f6e4e5f6d5g1f3d7d6 c2c4d5b6d2d4d6e5f3e5g7g6 10 76 f2f3e7e5 b1c3g8f6e2e4d7d5d2d4e5d4d1d4b8c6f1b5d5e4d4d8e8d8 11 -57 f2f3e7e5e2e3 d7d5d2d4b8c6g1e2f8d6b1c3g8f6c3b5 10 83 f2f4g8f6 e2e3c7c5g1f3b8c6f1e2g7g6 10 -18 f2f4g8f6g1f3 g7g6c2c4c7c5b1c3f8g7e2e4d7d6d2d4 12 30 f2f4g8f6g1f3c7c5 c2c4e7e6e2e3d7d5c4d5e6d5f1b5b8c6e1g1 9 -35 g1f3d7d5a2a3c7c5 e2e3b8c6f1b5e7e6d2d4c8d7e1g1g8f6b1d2 9 -4 g1f3d7d5a2a3c7c5c2c3 c8f5d2d4e7e6c1f4g8f6b1d2b8d7 10 20 g1f3d7d5a2a4c7c5 e2e3e7e6d2d4g8f6f1e2f8e7d4c5e7c5e1g1b8c6 11 -3 g1f3d7d5a2a4c7c5e2e3 b8c6f1b5g8f6d2d4e7e6e1g1d8c7b5e2 11 16 g1f3d7d5a2a4c7c5e2e3b8c6 f1b5g8f6e1g1d8c7d2d4a7a6 8 -11
+g1f3d7d5b1a3c7c5 c2c3g8f6d2d4c5d4c3d4b8c6e2e3c8f5 11 -34 g1f3d7d5b1c3d5d4 c3e4f7f5e4g3b8c6e2e3d4e3f2e3h7h5f1c4 11 -12 g1f3d7d5b1c3d5d4c3e4 e7e5e2e3g8f6f1b5c7c6e4f6d8f6b5d3c8g4h2h3 11 22 g1f3d7d5b1c3d5d4c3e4e7e5 e2e3g8f6d2d3b8c6e3d4e5d4f1e2c8f5e1g1f6e4d3e4f5e4 12 -10 g1f3d7d5b2b3c8g4 c1b2e7e6e2e3g8f6f1e2c7c6c2c4f8d6e1g1 10 7 g1f3d7d5b2b3c8g4e2e3 e7e5h2h3g4f3d1f3g7g6c1b2f8g7f3g3b8c6f1b5 10 -11 g1f3d7d5b2b4g8f6 a2a3c8f5e2e3a7a5b4a5e7e6f1e2f8d6e1g1 11 -16 g1f3d7d5b2b4g8f6c1b2 e7e5f3e5f8b4g2g3b8d7e5d3b4d6f1g2 12 28 g1f3d7d5b2b4g8f6c1b2e7e5 f3e5f8b4e2e3e8g8f1e2f8e8e1g1b4d6 12 -21 g1f3d7d5c2c3c7c5 d2d4e7e6c1f4f8d6f4d6d8d6b1d2g8f6e2e3e8g8f1d3b8c6 12 2 g1f3d7d5c2c3c7c5d2d4 e7e6e2e3f8d6f1d3g8f6b1d2d8c7e1g1e8g8 11 -9 g1f3d7d5c2c4d5d4 e2e3c7c5b2b4c5b4f3d4e7e5d4c2g8f6d2d4f8e7 14 0 g1f3d7d5c2c4d5d4b2b4 g8f6g2g3c7c5c1b2d8b6b4b5b6c7f1g2e7e5 9 14 g1f3d7d5d2d3g8f6 g2g3c7c5c2c4d5d4f1g2b8c6e1g1e7e5e2e3f8d6e3d4e5d4 10 -20
+g1f3d7d5d2d3g8f6g2g3 c7c5f1g2b8c6c2c4e7e5 9 14 g1f3d7d5d2d4 e7e6c2c4d5c4d1a4b8c6b1c3 9 -18 g1f3d7d5d2d4g8f6 c2c4e7e6b1c3f8b4c1g5e8g8e2e3c7c5a2a3b4c3b2c3 11 19 g1f3d7d5d2d4g8f6c2c4 e7e6b1c3c7c5e2e3b8c6a2a3c5d4 10 -14 g1f3d7d5e2e3g8f6 c2c4e7e6b1c3f8e7d2d4e8g8f1d3d5c4d3c4c7c5 12 10 g1f3d7d5e2e3g8f6d2d4 e7e6f1e2f8d6b2b3c7c5e1g1c5d4e3d4e8g8 13 -7 g1f3d7d5e2e3g8f6d2d4e7e6 f1d3c7c5e1g1b8c6b2b3f8e7c1b2b7b6d1e2 10 14 g1f3d7d5e2e4d5e4 f3e5b8d7e5d7c8d7d2d3e4d3f1d3g7g6 11 -112 g1f3d7d5e2e4d5e4f3g5 c8f5g2g4f5g6b1c3h7h5g5e4h5g4d1g4 10 105 g1f3d7d5f3d4e7e5 d4b3g8f6d2d3c8e6e2e3a7a5a2a4f8d6f1e2e8g8e1g1 11 -93 g1f3d7d5f3d4e7e5d4b3 g8f6e2e3 9 115 g1f3d7d5f3e5f7f6 e5f3e7e5d2d4e5e4f3d2f6f5c2c4g8f6c4d5e4e3f2e3f6d5 11 -52 g1f3d7d5f3e5f7f6e5f3 e7e5d2d4e5e4f3d2f6f5c2c4c7c6c4d5c6d5b1c3c8e6 13 52 g1f3d7d5f3e5f7f6e5f3e7e5 e2e3e5e4f3g1f6f5c2c4d5d4e3d4d8d4g1e2d4c4 13 -59
+g1f3d7d5f3g1e7e5 e2e3g8f6d2d4e5e4c2c4c7c6b1c3f8d6g1e2e8g8c4d5c6d5 13 -85 g1f3d7d5f3g1e7e5c2c3 f8d6d2d3g8f6e2e4h7h6g1f3e8g8d1c2c7c5 11 112 g1f3d7d5f3g5e7e5 d2d3g8f6g5f3b8c6g2g3h7h6f1g2f8d6e1g1e8g8b1d2 12 -97 g1f3d7d5f3g5e7e5d2d3 h7h6g5f3b8c6e2e4g8f6b1d2c8e6c2c3g7g5f1e2g5g4f3h4 12 96 g1f3d7d5f3h4e7e5 g2g3g7g5h4g2b8c6c2c3 11 -115 g1f3d7d5f3h4e7e5g2g3 f8e7d2d4e7h4g3h4d8h4d4e5c8e6f1g2g8e7 10 125 g1f3d7d5g2g3g7g6 d2d4f8g7f1g2g8f6e1g1e8g8 12 10 g1f3d7d5g2g3g7g6d2d4 g8f6c2c4c7c6b1c3f8g7c4d5c6d5f1g2 10 -18 g1f3d7d5g2g3g8f6f1g2g7g6 c2c4d5c4d1a4f6d7a4c4f8g7d2d4 10 22 g1f3d7d5g2g3g8f6f1g2g7g6c2c4 d5c4d1a4f6d7a4c4f8g7b1c3 9 -13 g1f3d7d5g2g3g8f6f1g2g7g6c2c4c7c6 d2d4f8g7e1g1e8g8b2b3f6e4c1b2a7a5b1c3 12 18 g1f3d7d5g2g3g8f6f1g2g7g6d2d4 f8g7e1g1e8g8c2c4c7c6a2a4a7a5f3e5b8a6b1c3d5c4e5c4 13 -16 g1f3d7d5g2g4c8g4 f1g2b8d7c2c4d5c4d1a4c7c6a4c4g8f6d2d4e7e6b1d2f8d6 13 -198 g1f3d7d5g2g4c8g4f1g2 e7e6d2d4b8c6c2c4d5c4d1a4d8d7a4c4g4f3 13 214
+g1f3d7d5h1g1c7c5 c2c3g7g6d2d4 13 -68 g1f3d7d5h1g1c7c5e2e3 d8c7d2d4g8f6g1h1e7e6f1e2b8c6b2b3 10 57 g1f3d7d5h2h3g8f6d2d4 e7e6c2c4c7c5e2e3c5d4e3d4f8b4b1d2e8g8a2a3b4e7f1d3 12 0 g1f3d7d5h2h4c7c5 c2c3b8c6d2d4g8f6c1f4c5d4c3d4c8g4b1c3 9 -25 g1f3d7d5h2h4c7c5e2e3 b8c6d2d4c8g4c2c4e7e6c4d5e6d5 11 53 g1f3e7e6 b1c3d7d5e2e4d5e4c3e4 9 34 g1f3e7e6d2d4 g8f6e2e3d7d5c2c4c7c5b1c3 11 -14 g1f3e7e6d2d4g8f6 e2e3d7d5c2c4f8e7f1e2e8g8 10 14 g1f3g8f6c2c4 e7e6d2d4d7d5b1c3c7c5c4d5c5d4d1d4e6d5c1g5b8c6g5f6 13 -19 g1f3g8f6c2c4c7c5 b1c3b8c6d2d4c5d4f3d4e7e6e2e4f8c5c1e3 12 21 g1f3g8f6g2g3g7g6 f1g2f8g7c2c4e8g8d2d4c7c6b1c3d7d5d1b3d5c4b3c4 11 17 g1f3g8f6g2g3g7g6f1g2 d7d5c2c4d5d4e2e3b8c6e3d4 9 -10 g1h3e7e5 d2d4e5d4d1d4b8c6d4d1d7d5g2g3h7h5f1g2h5h4 13 -47 g1h3e7e5d2d4 e5d4d1d4b8c6d4d2g8f6g2g3d7d5f1g2c8h3g2h3h7h5d2e3 10 59
+g2g3d7d5f1g2e7e5 d2d4e5d4g1f3g8f6f3d4c7c5 9 -22 g2g3d7d5f1g2e7e5d2d4 e5d4d1d4g8f6g1f3f8e7d4d3e8g8e1g1c7c5c2c4 9 26 g2g3d7d5g1f3 c7c5f1g2b8c6d2d4c5d4f3d4 9 15 g2g3e7e5 c2c4c7c6g1f3e5e4f3d4d7d5c4d5c6d5d2d3f8c5d3e4 10 20 g2g4d7d5 c2c4b8c6f1g2d5d4g2c6b7c6d1a4c8g4 9 -116 g2g4d7d5h2h3 h7h5g4g5e7e5d2d4e5d4d1d4b8c6d4d3c8e6c1f4g8e7e2e3 11 146 g2g4d7d5h2h3e7e5 d2d3h7h5g4h5g8f6c1g5c8e6f1g2 13 -127 h2h3e7e5 e2e4g8f6b1c3f8b4g1f3e8g8f3e5f8e8e5g4f6e4c3e4e8e4 11 -22 h2h3e7e5e2e4g8f6 g1f3f6e4d2d3e4f6f3e5d8e7d1e2d7d6 10 -18 h2h4e7e5 c2c4g8f6b1c3f8b4 13 -28
+]=]
+	for path,line,d,v in more:gmatch("(%w+) (%w+) (%d+) (%-?%d+)") do
+		local pos=build(path) local k=key(pos) local old=index[k]
+		if not old or old.engine~="19" or old.options[1][3]<tonumber(d) then
+			local pv={} for u in line:gmatch("....") do pv[#pv+1]=u end
+			index[k]={position=pos,options={{pv,tonumber(v),tonumber(d)}},engine="19"}
+		end
+	end
 	function Vision.reviewed(b, seen, style, legacy)
 		if b.assumed or b.limited or (b.half or 0) > 12 then return end
 		local k = key(b) local r = index[k]
@@ -4005,22 +4007,101 @@ local function outcome(board, seen)
 	if dead(board) or (board.half or 0) >= 100 or (seen and (seen[key(board)] or 0) >= 3) then return "Ничья" end
 	return nil, list
 end
+local function fenOf(b) local letters="PNBRQK"
+local out={} for rank=9,2,-1 do
+local n=0 for f=1,8 do
+local x=b[rank*10+f]
+if x==0 then n=n+1 else if n>0 then out[#out+1]=tostring(n);n=0 end
+local c=letters:sub(A(x),A(x)) out[#out+1]=x>0 and c or c:lower() end
+end if n>0 then out[#out+1]=tostring(n) end
+if rank>2 then out[#out+1]="/" end end
+local rights=""
+for _,v in ipairs({{25,28,1,"K"},{25,21,1,"Q"},{95,98,-1,"k"},{95,91,-1,"q"}}) do if not b[-v[1]] and not b[-v[2]] and b[v[1]]==6*v[3] and b[v[2]]==4*v[3] then rights=rights..v[4] end
+end return table.concat(out)..(b.s==1 and " w " or " b ")..(rights=="" and "-" or rights).." "..(b.e~=0 and sq(b.e) or "-").." "..(b.half or 0).." "..(F((b.ply or 0)/2)+1)
+end
+-- Local-only UCI companion. Accept a line only for the pending request, with legal moves.
+local function parseSF(b,id,body)
+	if type(body)~="string" or #body>600 then return end
+	local token,d,unit,v,n,line=body:match("^SF19|(%d+)|(%d+)|(%a+)|([%-]?%d+)|(%d+)|([a-h1-8qnr ]+)$")
+	d,v,n=tonumber(d),tonumber(v),tonumber(n)
+	if token~=tostring(id) or not d or d<1 or d>45 or not v or not n or n<1 or n>1e11 then return end
+	if unit=="mate" and v~=0 and A(v)<500 then v=v>0 and 100001-2*v or -100000-2*v
+	elseif unit~="cp" or A(v)>50000 then return end
+	local pv,first={},nil
+	for u in line:gmatch("%S+") do
+	if #pv>=45 or not u:match("^[a-h][1-8][a-h][1-8][qrbn]?$") then return end
+	local m=notation(b,u) if not m then return end
+	first=first or m pv[#pv+1]=u b=play(b,m) end
+	if first then return first,{depth=d,score=v,nodes=n,pv=pv,sf=true} end
+end
+-- Cached principal moves are hints only. Re-evaluate the exact side, rights and repetition history.
+local quick,slots,cursor={},{},1
+local function rememberLine(board,pv)
+	for i=1,math.min(#pv,6) do
+	local m=notation(board,pv[i]) if not m then break end
+	local k=key(board) if not quick[k] then if slots[cursor] then quick[slots[cursor]]=nil end slots[cursor]=k cursor=cursor%256+1 end
+	quick[k]=pv[i] board=play(board,m) end
+end
+local function firstHint(board,list)
+	local k=key(board) local saved=quick[k] or (experience[k] and experience[k].u)
+	if saved then for _,m in ipairs(list) do if uci(m)==saved then return m,"Из памяти" end end end
+	local best,chosen=-math.huge,nil
+	local s=board.s local enemy=board.bk
+	if s==-1 then enemy=board.wk end
+	if not enemy then for _,i in ipairs(S) do if board[i]==-6*s then enemy=i break end end end
+	for _,m in ipairs(list) do
+	local i,j=m[1],m[2] local p=A(board[i])
+	local value=(pst[board[i]][j]-pst[board[i]][i])*s
+	if board[j]~=0 or m[3] or p==1 and board.e==j then value=value+exchange(board,m)*3
+	elseif p==6 and A(j-i)==2 then value=value+62
+	elseif p~=6 then
+	if hit(board,i,-s) and not hit(board,i,s) then value=value+V[p]*.8 end
+	if hit(board,j,-s) then value=value-V[p]*(hit(board,j,s) and .12 or 1) end
+	end
+	if direct(board,i,j,p,enemy) then local c=play(board,m) if hit(c,enemy,s) and not moves(c,true,true,true).any then return m,"Мат в 1" end value=value+12 end
+	if value>best then best,chosen=value,m end
+	end
+	return chosen,"Быстрый вариант"
+end
+-- Extend only on demand. The continuation is separate from the principal variation.
+local function extend(board,pv,limit,live,notify,useBook)
+	local pos,seen=board,{}
+	for _,u in ipairs(pv) do
+	local m=notation(pos,u) if not m then return end
+	seen[key(pos)]=true pos=play(pos,m) end
+	while #pv<limit and live() do
+	local k=key(pos) if seen[k] or outcome(pos) then return end seen[k]=true
+	local m
+	if useBook then m=Vision.reviewed(pos,nil,0,true) end
+	if not m then
+	local c=cache() local untilTime=os.clock()+.12
+	local function allow() return live() and os.clock()<untilTime end
+	local best
+	for d=1,2 do local v,pick=search(pos,d,-200000,200000,0,allow,best and uci(best),c) if not v or not pick then break end best=pick end
+	m=best or neuralRank(pos,moves(pos)) end
+	if not m or not live() then return end
+	pv[#pv+1]=uci(m) pos=play(pos,m) if notify then notify() end end
+end
 local function analyze(board, opt, alive, preview)
 	local began = os.clock()
 	if not Vision.valid(board) then return nil, "Недопустимая позиция" end
-	local why, list = outcome(board, opt.seen)
+	local seen=opt.seen or opt.profile and opt.profile.seen
+	local why,list if opt.legal then list=opt.legal else why,list=outcome(board,seen) end
 	if why then return nil, why end
-	if opt.book then local m, r = Vision.reviewed(board, opt.seen, 0, true) if m then return m, "Дебютная книга", r end end
+	if opt.book then local m, r = Vision.reviewed(board, seen, 0, true) if m then return m, "Дебютная книга", r end end
+	if preview then local fast,stage=firstHint(board,list) preview(0,fast,nil,stage) if alive and not alive() then return nil,"Отменено" end end
 	local budget = math.max(0.04, math.min(8, opt.time or 0.8)) local ctx = cache() ctx.profile = opt.profile or tracker()
 	ctx.profile.seen = opt.seen or ctx.profile.seen ctx.bot = -board.s ctx.noBook = not opt.book
-	ctx.budget = budget ctx.maxDepth = math.max(1, math.min(16, opt.depth or 6)) ctx.guardWindow = math.min(0.035, budget * 0.12)
+	ctx.budget = budget ctx.maxDepth = math.max(1, math.min(45, opt.depth or 12)) ctx.guardWindow = math.min(0.035, budget * 0.12)
+	if opt.resume and opt.resume.k==key(board) and opt.resume.d<=ctx.maxDepth then ctx.ready=opt.resume end
 	local stop = began + budget
 	local function more() if alive and not alive() then ctx.cancelled = true return false end return os.clock() < stop end
 	ctx.pause = more
-	local function tick() return more() and os.clock() < stop - ctx.guardWindow end
+	local polls=0
+	local function tick() polls=polls+1 if polls%8~=1 then return true end return more() and os.clock()<stop-ctx.guardWindow end
 	local hint
 	hint, ctx.policy = neuralRank(board, list) ctx.neuralFirst = hint and uci(hint)
-	if preview and hint then preview(0, hint, nil) end
+	ctx.legal=list
 	local m, tag, r = plan(board, 3, ctx, tick, preview or function() end)
 	if ctx.cancelled then return nil, "Отменено" end
 	if r then
@@ -4036,7 +4117,7 @@ if not game then
 	return {
 		start = start, fen = fen, moves = moves, play = play, uci = uci, notation = notation, analyze = analyze, policy = neuralRank,
 		vision = Vision, recover = recover, prepare = prepare, apply = apply, undo = undo, key = key, eval = eval, hit = hit, king = king,
-		outcome = outcome, learnBook = learnBook,
+		outcome=outcome,learnBook=learnBook,fenOf=fenOf,parseSF=parseSF,extend=extend,firstHint=firstHint,
 	}
 end
 local function launch()
@@ -4049,8 +4130,13 @@ local function launch()
 	local gui = new("ScreenGui", pg, {
 		Name = "LuChess", ResetOnSpawn = false, DisplayOrder = 990, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Global,
 	})
-	local bg, card, tile = rgb(15, 20, 29), rgb(25, 33, 46), rgb(39, 51, 67)
-	local mint, dim, white = rgb(141, 244, 193), rgb(173, 191, 209), rgb(246, 249, 255)
+	local bg,card,tile=rgb(12,16,25),rgb(25,36,49),rgb(32,42,59)
+	local tweens=game:GetService("TweenService")
+	local function animate(o,props,duration)
+		if TweenInfo and tweens then tweens:Create(o,TweenInfo.new(duration or .16,Enum.EasingStyle.Quart,Enum.EasingDirection.Out),props):Play()
+		else for k,v in pairs(props) do o[k]=v end end
+	end
+	local mint, dim, white = rgb(113, 237, 199), rgb(173, 191, 209), rgb(246, 249, 255)
 	local function box(parent, name, x, y, w, h, color, r, z)
 		local o = new("Frame", parent, { Name = name, Position = off(x, y), Size = off(w, h), BackgroundColor3 = color, BorderSizePixel = 0, ZIndex = z or 6, })
 		if r > 0 then round(o, r) end
@@ -4067,39 +4153,52 @@ local function launch()
 		return o
 	end
 	local function btn(parent, x, y, w, h, str, size) return label(parent, x, y, w, h, str, size or 14, white, true) end
-	local function active(o, on) o.BackgroundColor3 = on and mint or tile o.TextColor3 = on and bg or white end
+	local colors={}
+	local function active(o,on) if colors[o]==on then return end colors[o]=on animate(o,{BackgroundColor3=on and mint or tile,TextColor3=on and bg or white}) end
 	local panel = box(gui, "Panel", 12, 60, 336, 360, bg, 19, 5) panel.Active = true
 	new("UIStroke", panel, { Color = rgb(78, 98, 119), Transparency = 0.28, Thickness = 1 })
 	local scale = new("UIScale", panel, { Scale = 1 }) local header = label(panel, 16, 2, 214, 46, "LuChess", 22, white)
-	header.Active = true local badge = label(panel, 122, 4, 110, 42, "BOT   /   1.0", 12, mint)
+	header.Active = true local badge = label(panel, 122, 4, 110, 42, "BOT   /   1.1", 12, mint)
 	local fold = btn(panel, 240, 7, 40, 34, "–", 19) local close = btn(panel, 285, 7, 39, 34, "×", 19)
 	local miniBtn = btn(panel, 231, 7, 39, 34, "+", 20) local strip = box(panel, "Tabs", 0, 48, 336, 42, bg, 0)
 	local pages, tabs = {}, {}
 	for i, name in ipairs({ "Игра", "Прогноз", "Поиск", "Доска" }) do
 		tabs[i] = btn(strip, 12 + (i - 1) * 79, 1, 75, 37, name, 13) pages[i] = box(panel, name, 0, 94, 336, 252, bg, 0)
 	end
+	local indicator=box(strip,"Selection",23,39,52,2,mint,1,13)
 	local gamePage, forecastPage, settings, source = table.unpack(pages) local hero = box(gamePage, "Hint", 12, 0, 312, 102, card, 14)
+	if ColorSequence then
+		hero.BackgroundColor3=white
+		new("UIGradient",hero,{Color=ColorSequence.new(rgb(24,60,62),rgb(27,34,55)),Rotation=18})
+		new("UIStroke",hero,{Color=rgb(71,130,131),Thickness=1,Transparency=.42})
+	end
+	local rail=box(hero,"Depth",14,96,284,3,tile,2,9)
+	local fill=box(rail,"Progress",0,0,0,3,mint,2,10)
 	local state = label(hero, 14, 7, 289, 23, "Ищу 2D-доску", 13, mint) local hint = label(hero, 14, 30, 286, 40, "—", 28, white)
 	local info = label(hero, 14, 70, 289, 24, "Открой партию с ботом", 13, dim)
 	local detail = label(gamePage, 16, 107, 304, 42, "", 14, dim) detail.TextWrapped = true
 	local arrowBtn = btn(gamePage, 12, 154, 151, 41, "Стрелка") local redo = btn(gamePage, 171, 154, 153, 41, "Пересчитать")
 	local trainer = btn(gamePage, 12, 204, 312, 45, "Играть с ботом LuChess")
 	active(trainer, true)
-	local lineTitle = label(forecastPage, 16, 0, 307, 28, "Основная линия", 17, white)
+	local prevLine=btn(forecastPage,232,-4,40,34,"‹",21)
+	local nextLine=btn(forecastPage,280,-4,40,34,"›",21)
+	local linePage,lengths=0,{2,4,6,15,45}
+	local lineTitle = label(forecastPage, 16, 0, 214, 28, "Основная линия", 17, white)
 	local lineBox = box(forecastPage, "Line", 12, 33, 312, 116, card, 12) local lines = {}
 	for i = 1, 3 do lines[i] = label(lineBox, 14, 4 + (i - 1) * 36, 286, 34, "", 17, white) end
 	local lineNote = label(forecastPage, 16, 154, 304, 47, "", 13, dim) lineNote.TextWrapped = true local counts = {}
-	for i, n in ipairs({ 2, 4, 6 }) do counts[i] = btn(forecastPage, 12 + (i - 1) * 106, 208, 100, 40, n .. " полуход" .. (n == 6 and "ов" or "а"), 13) end
-	local depth = 6 local depthLabel = label(settings, 16, 2, 205, 36, "", 16, white)
+	for i,n in ipairs(lengths) do counts[i]=btn(forecastPage,12+(i-1)*63,208,59,40,tostring(n),15) end
+	local depth=12 local depthLabel = label(settings, 16, 2, 205, 36, "", 16, white)
 	local minus = btn(settings, 224, 0, 46, 38, "−", 19) local plus = btn(settings, 278, 0, 46, 38, "+", 19)
 	local times = { 0.25, 0.8, 2, 5 } local limits = {}
 	label(settings, 16, 49, 304, 23, "Время на поиск", 13, dim)
 	for i, str in ipairs({ "0,25 с", "0,8 с", "2 с", "5 с" }) do limits[i] = btn(settings, 12 + (i - 1) * 79, 77, 75, 38, str) end
-	local bookBtn = btn(settings, 12, 126, 312, 41, "Дебютная книга")
-	local toggleHint = btn(settings, 12, 175, 312, 37, "Подсказки на доске", 13) local note = label(
-		settings, 16, 215, 304, 37, "Глубина в полуходах. Поиск может завершиться раньше по лимиту времени.", 12,
-		dim
-	)
+	local bookBtn=btn(settings,12,126,150,40,"Дебютная книга",12)
+	local toggleHint=btn(settings,170,126,154,40,"Подсказки на доске",12)
+	local sfBtn=btn(settings,12,175,150,39,"Stockfish 19",13)
+	local maxBtn=btn(settings,170,175,154,39,"Глубина 45",13)
+	local sfOn,sfStatus=false,"ожидание"
+	local note=label(settings,16,215,304,37,"",12,dim)
 	note.TextWrapped = true local reset = btn(source, 12, 0, 312, 39, "Найти доску Roblox")
 	local sideBtn = btn(source, 12, 48, 151, 38, "Снизу · авто") local whoBtn = btn(source, 171, 48, 153, 38, "Играю · авто")
 	local inputBox = new("TextBox", source, {
@@ -4118,6 +4217,7 @@ local function launch()
 	local g, b, lastMove, report, selected, ended
 	local history, profile = {}, tracker() local arrowOn, bookOn, timeIndex, pvCount = true, true, 2, 4 local job, epoch = 0, 0
 	local think, commit, show, redraw, autoReset, startTraining, chooseSquare
+	local resume
 	local function sideName(s) return s == 1 and "белые" or s == -1 and "чёрные" or "авто" end
 	local function pretty(u)
 		local names = { q = "Ф", r = "Л", n = "К", b = "С" } local suffix = names[u:sub(5)]
@@ -4127,8 +4227,7 @@ local function launch()
 	function marks.paint(grid, m)
 		local d = grid.d
 		local function center(i) if grid.s == -1 then i = 119 - i end return grid.x + (i % 10 - 1) * d, grid.y + (9 - F(i / 10)) * d end
-		local x, y = center(m[1]) local u, v = center(m[2]) local dx, dy = u - x, v - y
-		local len = math.sqrt(dx * dx + dy * dy)
+		local x, y = center(m[1]) local u, v = center(m[2]) local dx, dy = u - x, v - y local len = math.sqrt(dx * dx + dy * dy)
 		if len == 0 or d <= 0 then return end
 		dx, dy = dx / len, dy / len local w = math.max(2, math.min(11, d * 0.105))
 		local function segment(i, a, b, c, e)
@@ -4183,26 +4282,28 @@ local function launch()
 		arrows()
 	end
 	local function update()
+		badge.Text=mode=="local" and "ТРЕНАЖЁР" or sfOn and (sfStatus=="активен" and "SF 19  /  ON" or sfStatus=="подключение" and "SF 19  /  …" or "LC  /  LOCAL") or "BOT   /   1.1"
 		active(arrowBtn, arrowOn)
 		active(toggleHint, arrowOn)
-		toggleHint.Text = "Стрелка на доске · " .. (arrowOn and "вкл" or "выкл")
-		arrowBtn.Text = arrowOn and "Стрелка · вкл" or "Стрелка · выкл"
+		toggleHint.Text = "Стрелка · " .. (arrowOn and "вкл" or "выкл") arrowBtn.Text = arrowOn and "Стрелка · вкл" or "Стрелка · выкл"
 		active(bookBtn, bookOn)
-		bookBtn.Text = "Дебютная книга · " .. (bookOn and "вкл" or "выкл") depthLabel.Text = "Глубина до " .. depth
+		bookBtn.Text = "Книга · " .. (bookOn and "вкл" or "выкл") depthLabel.Text = "Глубина до " .. depth
 		for i, o in ipairs(limits) do active(o, timeIndex == i) end
-		for i, o in ipairs(counts) do active(o, pvCount == 2 * i) end
-		sideBtn.Text = "Снизу · " .. sideName(forced) whoBtn.Text = "Играю · " .. sideName(mine) local pv = report and report.pv or {}
-		lineTitle.Text = #pv > 0 and "Вариант · " .. math.min(pvCount, #pv) .. " из " .. pvCount or "Прогноз"
-		for i, o in ipairs(lines) do
-			local j = i * 2 - 1 o.Text = (j <= pvCount and pv[j])
-					and (j .. ".  " .. pretty(pv[j]) .. (pv[j + 1] and "      " .. (j + 1) .. ".  " .. pretty(pv[j + 1]) or ""))
-				or ""
-			o.TextColor3 = i == 1 and mint or white
+										for i,o in ipairs(counts) do active(o,pvCount==lengths[i]) end
+		sideBtn.Text="Снизу · "..sideName(forced) whoBtn.Text="Играю · "..sideName(mine)
+		sfBtn.Text=sfOn and "SF 19 · вкл" or "SF 19 · выкл" active(sfBtn,sfOn)
+		note.Text=sfOn and "Stockfish 19  /  "..sfStatus or "Лимит глубины в полуходах. Время может ограничить поиск."
+		local pv=report and (report.tail or report.pv) or {}
+		local count=math.min(pvCount,#pv)
+		linePage=math.min(linePage,math.max(0,F((count-1)/6)))
+		lineTitle.Text=count>0 and ("Линия  "..(linePage*6+1).."–"..math.min(count,linePage*6+6).." / "..count) or "Прогноз"
+		for i,o in ipairs(lines) do
+			local j=linePage*6+i*2-1
+			o.Text=j<=count and (j..". "..pretty(pv[j])..(j<count and "     "..(j+1)..". "..pretty(pv[j+1]) or "")) or ""
+			o.TextColor3=report and j<=#report.pv and mint or dim
 		end
-		lineNote.Text = #pv > 0
-				and "Первый ход твой. Ответ бота может отличаться. Показаны только найденные ходы."
-			or "Здесь появится продолжение после расчёта."
-		local title = lastMove and pretty(uci(lastMove)) or state.Text
+		lineNote.Text=report and ("Основная линия · "..math.min(count,#report.pv).."   /   Продолжение · "..math.max(0,count-#report.pv).."\n"..(report.busy and "Считаю продолжение…" or "Бот может выбрать другой ход.")) or "Здесь появятся варианты после расчёта."
+local title = lastMove and pretty(uci(lastMove)) or state.Text
 		if mode == "local" and lastMove and report then title = title .. "   " .. scoreText(report.score) end
 		header.Text = mini and ("LC   " .. title) or "LuChess" header.TextSize = mini and 13 or 22 local tag = state.Text
 		if report and report.depth > 0 and tag == "Поиск" then tag = "Глубина " .. report.depth end
@@ -4210,12 +4311,39 @@ local function launch()
 		arenaInfo.Text = lastMove and (title .. "   ·   " .. tag) or state.Text
 		arrows()
 	end
+					local function expandView()
+		local r,pos=report,b
+		if not r or r.busy or tab~=2 or mini then return end
+		r.tail=r.tail or {table.unpack(r.pv)}
+		if #r.tail>=pvCount then return end
+		r.busy=true update()
+		task.defer(function()
+			local slice=os.clock()
+			local function alive()
+				if os.clock()-slice>.003 then task.wait() slice=os.clock() end
+				return gui.Parent~=nil and tab==2 and not mini and report==r and pos==b and #r.tail<pvCount
+			end
+			local ok,err=pcall(extend,pos,r.tail,45,alive,function()
+				if report==r then update() end
+				task.wait() slice=os.clock()
+			end,bookOn)
+			if not ok then warn("LuChess / forecast / "..tostring(err)) end
+			r.busy=false if report==r and gui.Parent then update() end
+		end)
+	end
+	prevLine.Activated:Connect(function() linePage=math.max(0,linePage-1) update() end)
+	nextLine.Activated:Connect(function() linePage=linePage+1 update() end)
 	show = function(n)
-		tab = n strip.Visible = not mini fold.Visible = not mini
-		close.Visible = not mini miniBtn.Visible = mini badge.Visible = not mini
+		local changed=tab~=n
+		tab = n strip.Visible = not mini fold.Visible = not mini close.Visible = not mini miniBtn.Visible = mini badge.Visible = not mini
 		arena.Visible = not mini and n == 1 and mode == "local"
 		for i, o in ipairs(pages) do o.Visible = not mini and i == n and not arena.Visible active(tabs[i], i == n) end
-		badge.Text = mode == "local" and "ТРЕНАЖЁР" or "BOT   /   1.0"
+		if changed then
+			animate(indicator,{Position=off(23+(n-1)*79,39)},.21)
+			if pages[n].Visible then pages[n].Position=off(0,101) animate(pages[n],{Position=off(0,94)},.2) end
+		end
+		if n==2 and not mini then expandView() end
+		badge.Text=mode=="local" and "ТРЕНАЖЁР" or "BOT   /   1.1"
 		update()
 		fit()
 	end
@@ -4244,17 +4372,12 @@ local function launch()
 	boardBox:GetPropertyChangedSignal("AbsoluteSize"):Connect(arrows)
 	-- A small custom pixel set keeps the board independent of font and asset support.
 	local sprites = {
-		{
-			"", "     ###", "    #####", "    #####", "     ###", "    #####", "     ###", "    #####", "   #######", "  #########", "", "  #########",
-		},
+		{ "", "     ###", "    #####", "    #####", "     ###", "    #####", "     ###", "    #####", "   #######", "  #########", "", "  #########", },
 		{
 			"    #   #", "   ######", "  ### ####", " ####  ####", "###########", "###  ######", "##  #######", "   #######", "  ########",
 			"  #########", "", " ###########",
 		},
-		{
-			"      #", "     ###", "    ## ##", "   ## ####", "   # #####", "   #######", "    #####", "   #######", "    #####", "  #########", "",
-			" ###########",
-		},
+		{ "      #", "     ###", "    ## ##", "   ## ####", "   # #####", "   #######", "    #####", "   #######", "    #####", "  #########", "", " ###########", },
 		{
 			"", " ##  ###  ##", " ##  ###  ##", " ###########", "  #########", "   #######", "   #######", "   #######", "   #######", "  #########",
 			"", " ###########",
@@ -4327,14 +4450,7 @@ local function launch()
 		if selected and selected ~= i then
 			local options = {}
 			for _, m in ipairs(moves(b)) do
-				if m[1] == selected and m[2] == i then
-					if m[3] then
-						options[m[3]] = m
-					else
-						playLocal(m)
-						return
-					end
-				end
+				if m[1] == selected and m[2] == i then if m[3] then options[m[3]] = m else playLocal(m) return end end
 			end
 			if next(options) then promotionMoves = options promotion.Visible = true return end
 		end
@@ -4342,18 +4458,21 @@ local function launch()
 		redraw()
 	end
 	local function clear(message)
-		job = job + 1 lastMove = nil report = nil
-		hint.Text = "—" state.Text = message info.Text = ""
-		detail.Text = ""
+		job = job + 1 lastMove = nil report = nil linePage=0 animate(fill,{Size=off(0,3)},.08)
+		hint.Text = "—" state.Text = message info.Text = "" detail.Text = ""
 		update()
 	end
 	local function present(m, d, v, tag, r)
-		lastMove = m report = r hint.Text = pretty(uci(m))
+		local changed=not lastMove or uci(lastMove)~=uci(m)
+		lastMove=m report=r hint.Text=pretty(uci(m))
+		if changed then hint.Position=off(20,30) animate(hint,{Position=off(14,30)}) end
+		animate(fill,{Size=off(F(284*math.min(1,r and 1 or math.max(.035,d/depth))),3)})
+		if r then linePage=0 end
 		state.Text = tag if b.assumed then state.Text = state.Text .. " · проверь очередь" end
 		info.Text = "Ходят " .. sideName(b.s) .. "   /   " .. (v and scoreText(v) or "предварительно")
 		if r then
 			if r.bookDepth then
-				detail.Text = "Готовая линия из дебютной книги"
+				detail.Text = "Дебютная книга  /  глубина записи "..r.bookDepth
 			else
 				detail.Text = "Глубина "
 					.. d
@@ -4368,51 +4487,81 @@ local function launch()
 			if g.textOnly and not g.ruler then detail.Text = "Доска не найдена · ход по записи партии" end
 		else
 			detail.Text = d > 0 and "Завершена глубина " .. d
-				or "Сеть выбрала кандидата. Идёт проверка."
+				or "Предварительный ход · идёт проверка"
 		end
 		update()
 	end
 	think = function()
 		if not b or not g then return end
 		clear("Считаю ход")
-		local board, grid, token = b, g, job ended = outcome(board, profile.seen)
+		local board, grid, token = b, g, job local list
+		ended,list=outcome(board,profile.seen)
 		if ended then clear(ended) return end
 		local bot = board.s ~= (grid.player or grid.s)
-		if bot then
-			state.Text = "Ход бота" info.Text = "Ходят " .. sideName(board.s)
-			if mode == "auto" then detail.Text = "Жду ответ на доске" update() return end
-		end
+		if bot then state.Text = "Ход бота" info.Text = "Ходят " .. sideName(board.s) if mode == "auto" then detail.Text = "Жду ответ на доске" update() return end end
 		local settingsNow = {
 			time = bot and math.min(0.75, times[timeIndex]) or times[timeIndex], depth = bot and math.min(depth, 5) or depth, book = bookOn,
-			profile = profile,
+			profile=profile,legal=list,resume=resume and resume.board==board and resume.book==bookOn and resume or nil,
 		}
-		local function live() return gui.Parent ~= nil and token == job and g and b == board end
+										local resolved=false
+		local function live() return gui.Parent~=nil and token==job and g and b==board end
+		local function publish(m,r,tag)
+			if not live() then return end
+			if not r.sf and r.depth>=2 and not r.partialDepth and A(r.score)<90000 then
+				resume={board=board,k=key(board),half=board.half or 0,level=3,d=r.depth,u=uci(m),v=r.score,pv=r.pv,book=bookOn}
+			end
+			rememberLine(board,r.pv)
+			present(m,r.depth,r.score,tag,r)
+			if tab==2 then expandView() end
+		end
 		update()
+		if not bot and sfOn then
+			sfStatus="подключение" update()
+			if task.delay then task.delay(settingsNow.time+1.6,function()
+				if live() and sfStatus=="подключение" then sfStatus="нет ответа" update() end
+			end) end
+			task.defer(function()
+				if not live() then return end
+				local started=os.clock()
+				local send=request or http_request or (http and http.request)
+				local ok,result=pcall(function()
+					if type(send)~="function" then return end
+					return send({Url="http://127.0.0.1:19745/analyse",Method="POST",
+						Headers={["Content-Type"]="text/plain",["X-LuChess"]="1"},
+						Body=token.."|"..F(settingsNow.time*1000).."|"..depth.."|"..fenOf(board),Timeout=7})
+				end)
+				if not live() then return end
+				local m,r
+				if ok and type(result)=="table" and tonumber(result.StatusCode)==200 then m,r=parseSF(board,token,result.Body) end
+				if m and r.depth<=depth and os.clock()-started<settingsNow.time+1.5 and (r.depth>=3 or A(r.score)>99000 or depth<3) then
+					r.elapsed=os.clock()-started
+					if not (report and A(report.score)>99000 and r.score<99000) then resolved=true sfStatus="активен" publish(m,r,"Stockfish 19") return end
+				end
+				sfStatus="локальный поиск" update()
+			end)
+		end
 		task.spawn(function()
-			if bot then task.wait(0.27) end
-			if not live() then return end
-			local slice = os.clock()
-			local function alive() if os.clock() - slice > 0.005 then task.wait() slice = os.clock() end return live() end
-			local function preview(d, m, v) if not bot and live() then present(m, d, v, d == 0 and "Кандидат сети" or "Уточняю ход") end end
-			local ok, m, tag, r = pcall(analyze, board, settingsNow, alive, preview)
-			if not live() then return end
-			if not ok then warn("LuChess / search / " .. tostring(m)) clear("Ошибка расчёта") detail.Text = "Повтори анализ или открой другую позицию" return end
+			if bot then task.wait(.27) end
+			if not live() or resolved then return end
+			local slice=os.clock()
+			local function alive() if os.clock()-slice>.005 then task.wait() slice=os.clock() end return live() and not resolved end
+			local function preview(d,m,v,stage)
+				if not bot and live() and not resolved then present(m,d,v,stage or "Уточняю ход") if d==0 and not settingsNow.resume then task.wait() slice=os.clock() end end
+			end
+			local ok,m,tag,r=pcall(analyze,board,settingsNow,alive,not bot and preview or nil)
+			if not live() or resolved then return end
+			if not ok then warn("LuChess / search / "..tostring(m)) clear("Ошибка расчёта") detail.Text="Повтори анализ" return end
 			if not m then clear(tag or "Нет ходов") return end
 			if bot then playLocal(m) return end
-			present(m, r.depth, r.score, tag, r)
+			publish(m,r,tag)
 		end)
 	end
-	commit = function(grid, pos, one, two, restoreHistory)
+commit = function(grid, pos, one, two, restoreHistory)
 		if not Vision.valid(pos) then clear("Проверь позицию") return end
 		if b and one and b[one[1]] * b.s > 0 then
 			local prev = b
 			for _, m in ipairs({ one, two }) do
-				local after = play(prev, m)
-				if prev.s ~= (grid.player or grid.s) then
-					observe(profile, prev, m)
-				else
-					Adapt.record(profile, prev, after)
-				end
+				local after = play(prev, m) if prev.s ~= (grid.player or grid.s) then observe(profile, prev, m) else Adapt.record(profile, prev, after) end
 				prev = after
 			end
 		elseif not b or not same(pos, b) then profile = tracker() profile.seen[key(pos)] = 1 end
@@ -4423,24 +4572,19 @@ local function launch()
 			if w > 20 and h > 20 and available < 336 * math.min(1.16, (w - 16) / 336, (h - 18) / 356) + 10 then mini = true show(1) end
 			foldedOnce = true
 		end
-		selected = nil promotion.Visible = false promotionMoves = nil
-		lastMove = nil report = nil
+		selected = nil promotion.Visible = false promotionMoves = nil lastMove = nil report = nil
 		redraw()
 		fit()
 		think()
 	end
 	local initialBoard
 	startTraining = function(board, side)
-		epoch = epoch + 1 mode = "local" history = {}
-		b = nil g = nil initialBoard = board
-		customX = nil customY = nil mini = false
+		epoch = epoch + 1 mode = "local" history = {} b = nil g = nil initialBoard = board customX = nil customY = nil mini = false
 		show(1)
 		commit({ s = side, player = side }, board)
 	end
 	autoReset = function()
-		epoch = epoch + 1 mode = "auto" history = {}
-		g = nil b = nil selected = nil
-		profile = tracker() promotion.Visible = false
+		epoch = epoch + 1 mode = "auto" history = {} g = nil b = nil selected = nil profile = tracker() promotion.Visible = false
 		clear("Ищу 2D-доску")
 		info.Text = "Открой партию с ботом" detail.Text = "Если доска не видна, доступен встроенный тренажёр."
 		show(1)
@@ -4461,11 +4605,7 @@ local function launch()
 		local pos
 		if raw:find("/", 1, true) then
 			pos = fen(raw)
-		elseif raw:match("^[a-h][1-8][a-h][1-8]") then
-			pos = recover({ uci = raw })
-		else
-			pos = recover({ { raw = raw, t = raw:lower(), x = 0, y = 0 } })
-		end
+		elseif raw:match("^[a-h][1-8][a-h][1-8]") then pos = recover({ uci = raw }) else pos = recover({ { raw = raw, t = raw:lower(), x = 0, y = 0 } }) end
 		if not Vision.valid(pos) then sourceNote.Text = "Проверь FEN или список ходов" return end
 		sourceNote.Text = "Позиция загружена"
 		startTraining(pos, mine or pos.s)
@@ -4489,19 +4629,15 @@ local function launch()
 	toggleHint.Activated:Connect(function() arrowOn = not arrowOn update() end)
 	local function configure() update() if b then think() end end
 	for i, o in ipairs(limits) do o.Activated:Connect(function() timeIndex = i configure() end) end
-	for i, o in ipairs(counts) do o.Activated:Connect(function() pvCount = i * 2 update() end) end
+	for i, o in ipairs(counts) do o.Activated:Connect(function() pvCount=lengths[i] linePage=0 update() expandView() end) end
 	minus.Activated:Connect(function() depth = math.max(1, depth - 1) configure() end)
-	plus.Activated:Connect(function() depth = math.min(16, depth + 1) configure() end)
+	plus.Activated:Connect(function() depth = math.min(45, depth + 1) configure() end)
+	sfBtn.Activated:Connect(function() sfOn=not sfOn sfStatus="ожидание" configure() end)
+	maxBtn.Activated:Connect(function() depth=45 configure() end)
 	bookBtn.Activated:Connect(function() bookOn = not bookOn configure() end)
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		customX = nil customY = nil
-		if mode == "auto" then
-			local was = tab
-			autoReset()
-			show(was)
-		else
-			fit()
-		end
+		if mode == "auto" then local was = tab autoReset() show(was) else fit() end
 	end)
 	autoReset()
 	local items = {} local sensor = { static = {}, events = {} }
@@ -4594,8 +4730,7 @@ local function launch()
 		end
 		for o, kind in pairs(items) do
 			if o.Parent and visible(o) then
-				local z = o.AbsoluteSize local v = o.AbsolutePosition + z * 0.5 - gui.AbsolutePosition local path = o.Name
-				local parent = o.Parent
+				local z = o.AbsoluteSize local v = o.AbsolutePosition + z * 0.5 - gui.AbsolutePosition local path = o.Name local parent = o.Parent
 				local named, kindHint, sideHint
 				local tag = o.Name:lower()
 				if
@@ -4745,11 +4880,7 @@ local function launch()
 	local previousEpoch, pending, missing, suspended = -1, nil, nil, false local known = {}
 	local function autoCycle()
 		local token = epoch
-		if previousEpoch ~= token then
-			previousEpoch = token pending = nil missing = nil
-			suspended = false lastJournal = nil historyMemo = {}
-			known = {}
-		end
+		if previousEpoch ~= token then previousEpoch = token pending = nil missing = nil suspended = false lastJournal = nil historyMemo = {} known = {} end
 		local list, labels, rects, metadata = scan() local record = readJournal(labels) local now = os.clock()
 		local grid, pos, reason, one, two
 		if g and b and not g.textOnly and not g.direct and (forced or not labels.orientation or labels.orientation == g.s) then
@@ -4775,8 +4906,7 @@ local function launch()
 		if grid and pos and Vision.valid(pos) then
 			local side = mine or labels.player or grid.player or grid.s local signal = Vision.turn(labels, grid.s)
 			if pos.assumed and signal then
-				local corrected = prepare(pos) corrected.s = signal corrected.assumed = nil
-				corrected.e = 0
+				local corrected = prepare(pos) corrected.s = signal corrected.assumed = nil corrected.e = 0
 				if Vision.valid(corrected) then pos = corrected end
 			end
 			if labels.turn and labels.turn ~= pos.s then
@@ -4800,7 +4930,7 @@ local function launch()
 				return
 			else
 				if b and not one and not same(b, pos) then local linked, m1, m2 = Vision.link(b, pos) if linked and linked.s == pos.s then one, two = m1, m2 end end
-				grid.player = side local stamp = key(pos) local confirmed = grid.direct
+				grid.player = side local stamp = key(pos) local confirmed = grid.direct or (one and not pos.assumed and not grid.shape and not grid.textOnly and not pos.limited and (labels.turn==pos.s or record and same(record,pos)))
 					or pending
 						and pending.key == stamp
 						and pending.s == grid.s
@@ -4844,7 +4974,7 @@ local function launch()
 				detail.Text = "Доступны встроенная доска и ввод FEN"
 			end
 		end
-		task.wait(mode == "local" and 0.18 or pending and 0.035 or g and 0.065 or 0.18)
+		task.wait(mode == "local" and 0.18 or pending and .012 or g and .024 or .10)
 	end
 end
 launch()
